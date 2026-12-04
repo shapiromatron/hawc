@@ -2460,10 +2460,10 @@ picomatch@^4.0.4, picomatch@^4.0.7:
   resolved "https://registry.yarnpkg.com/picomatch/-/picomatch-4.0.7.tgz#6313360034ccb36b3dc61ecbdff78121f90fe21f"
   integrity sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==
 
-plotly.js@4.3.0:
-  version "4.3.0"
-  resolved "https://registry.yarnpkg.com/plotly.js/-/plotly.js-4.3.0.tgz#0ffe336cc5c34ccf6f2a476b7d69cb21965a9c17"
-  integrity sha512-q2rdd+w+WVl8c0wLkwaKGAaNeA9/2JSOCtf1Scp49MK0NuohnJDlaahRDNsAczxvLp4hqDwrKUvJ6D1my6f8mA==
+plotly.js@4.1.2:
+  version "4.1.2"
+  resolved "https://registry.yarnpkg.com/plotly.js/-/plotly.js-4.1.2.tgz#f93a5d2afe58e5f2e94859c7adf6d63b920ae5dc"
+  integrity sha512-+0CpavZ4QofYgr1OBigX1Ut+CyMkx74gQWiWRBNoAHwBnyrOjKaLq7UWWa0YFArYF3TMx50HvnUh2RjVatedzg==
   dependencies:
     "@plotly/d3" "3.8.2"
     "@plotly/d3-sankey" "0.12.3"
