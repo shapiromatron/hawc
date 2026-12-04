@@ -1,7 +1,7 @@
 // adapted from `https://observablehq.com/@d3/word-cloud`
 
 import * as d3 from "d3";
-import cloud from "d3-cloud";
+import CloudLayout from "d3-cloud";
 import {observer} from "mobx-react";
 import PropTypes from "prop-types";
 import React, {Component} from "react";
@@ -64,38 +64,48 @@ const padding = 0,
             .create("svg")
             .attr("role", "image")
             .attr("aria-label", "A wordcloud of frequent words in the selected literature")
-            .attr("viewBox", [0, 0, width, height])
+            .attr("viewBox", [-width / 2, -height / 2, width, height])
             .attr("font-family", "sans-serif")
             .attr("text-anchor", "middle");
 
-        cloud()
-            .size([width, height])
-            .words(data.map(d => Object.create(d)))
-            .padding(padding)
-            .font("sans-serif")
-            .rotate(0)
-            .on("word", ({size, x, y, rotate, text, fillColor}) => {
-                svg.append("text")
-                    .attr("font-size", size)
-                    .style("fill", fillColor)
-                    .attr("transform", `translate(${x},${y}) rotate(${rotate})`)
-                    .text(text)
-                    .on("mouseenter", function () {
-                        d3.select(this)
-                            .transition()
-                            .duration(120)
-                            .style("fill", "#87ceff")
-                            .attr("font-size", size * 1.1);
-                    })
-                    .on("mouseleave", function () {
-                        d3.select(this)
-                            .transition()
-                            .duration(60)
-                            .style("fill", fillColor)
-                            .attr("font-size", size);
-                    });
-            })
-            .start();
+        const layout = new CloudLayout().size([width, height]).overflow(false),
+            words = data
+                .map(d => ({...d, size: Math.sqrt(d.value)}))
+                .sort((a, b) => b.size - a.size);
+
+        for (const word of words) {
+            const sprite = layout.getSprite(word.text, {
+                datum: word,
+                font: "sans-serif",
+                size: word.size,
+                padding,
+            });
+            const placed = sprite && layout.place(sprite);
+            if (!placed) continue;
+
+            const {size, x, y, rotate, text} = placed,
+                {fillColor} = placed.datum;
+            svg.append("text")
+                .attr("font-size", size)
+                .style("fill", fillColor)
+                .attr("transform", `translate(${x},${y}) rotate(${rotate})`)
+                .text(text)
+                .on("mouseenter", function () {
+                    d3.select(this)
+                        .transition()
+                        .duration(120)
+                        .style("fill", "#87ceff")
+                        .attr("cursor", "pointer")
+                        .attr("font-size", size * 1.1);
+                })
+                .on("mouseleave", function () {
+                    d3.select(this)
+                        .transition()
+                        .duration(60)
+                        .style("fill", fillColor)
+                        .attr("font-size", size);
+                });
+        }
 
         $(el).empty().append(svg.node()).append(toolbarNode);
 
