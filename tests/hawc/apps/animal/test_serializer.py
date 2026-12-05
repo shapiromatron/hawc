@@ -11,6 +11,8 @@ from hawc.apps.animal.serializers import (
 from hawc.apps.assessment.models import DSSTox
 from hawc.apps.myuser.models import HAWCUser
 
+from ..vocab.data import build_ehv_terms
+
 
 @pytest.fixture
 def user_request():
@@ -153,6 +155,7 @@ class TestDosingRegimeSerializer:
 @pytest.mark.django_db
 class TestEndpointSerializer:
     def test_valid_requests_with_terms(self, db_keys, user_request):
+        terms = build_ehv_terms()
         # valid request with one term
         data = {
             "name": "Endpoint name",
@@ -160,7 +163,7 @@ class TestEndpointSerializer:
             "data_type": "C",
             "variance_type": 1,
             "response_units": "μg/dL",
-            "system_term": 1,
+            "system_term": terms.system.id,
         }
         serializer = EndpointSerializer(data=data, context={"request": user_request})
         assert serializer.is_valid()
@@ -173,8 +176,8 @@ class TestEndpointSerializer:
             "data_type": "C",
             "variance_type": 1,
             "response_units": "μg/dL",
-            "system_term": 1,
-            "organ_term": 2,
+            "system_term": terms.system.id,
+            "organ_term": terms.organ.id,
         }
         serializer = EndpointSerializer(data=data, context={"request": user_request})
         assert serializer.is_valid()
@@ -187,13 +190,14 @@ class TestEndpointSerializer:
             "data_type": "C",
             "variance_type": 1,
             "response_units": "μg/dL",
-            "name_term": 5,
+            "name_term": terms.endpoint_name.id,
         }
         serializer = EndpointSerializer(data=data, context={"request": user_request})
         assert serializer.is_valid()
         assert serializer.validated_data["name"] == "Fatty Acid Balance"
 
     def test_bad_requests_with_terms(self, db_keys, user_request):
+        terms = build_ehv_terms()
         # term_field or text_field is required
         data = {
             "animal_group_id": 1,
@@ -212,7 +216,7 @@ class TestEndpointSerializer:
             "data_type": "C",
             "variance_type": 1,
             "response_units": "μg/dL",
-            "system_term": 2,
+            "system_term": terms.organ.id,
         }
         serializer = EndpointSerializer(data=data, context={"request": user_request})
         assert serializer.is_valid() is False
