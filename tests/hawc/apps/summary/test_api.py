@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from hawc.apps.summary import constants, models
 
+from ..invitro.data import build_invitro_data
 from ..test_utils import check_api_json_data, get_client
 
 
@@ -210,7 +211,14 @@ class TestVisual:
 
 @pytest.mark.django_db
 class TestVisualDataPivot:
-    def _test_dp(self, rewrite_data_files: bool, slug: str, fn_key: str, db_keys):
+    def _test_dp(
+        self,
+        rewrite_data_files: bool,
+        slug: str,
+        fn_key: str,
+        db_keys,
+        check_dataset_file: bool = True,
+    ):
         user_anon = get_client(api=True)
         user_reviewer = get_client("reviewer", api=True)
         user_team = get_client("team", api=True)
@@ -232,8 +240,10 @@ class TestVisualDataPivot:
         assert response.status_code == 200
 
         dataset = response.json()
-        key = f"api-dp-data-{fn_key}.json"
-        check_api_json_data(dataset, key, rewrite_data_files)
+        if check_dataset_file:
+            key = f"api-dp-data-{fn_key}.json"
+            check_api_json_data(dataset, key, rewrite_data_files)
+        self.dataset = dataset
 
         # check api create
         data["title"] = data["title"] + "-2"
@@ -290,17 +300,22 @@ class TestVisualDataPivot:
         self._test_dp(rewrite_data_files, "data-pivot-epimeta", "epimeta", db_keys)
 
     def test_invitro_endpoint(self, rewrite_data_files: bool, db_keys):
+        # in vitro data is built here, rather than in the fixture; ids are not stable so the
+        # dataset is checked directly instead of against a file
+        slug = "data-pivot-invitro-endpoint"
+        build_invitro_data(models.Visual.objects.get(slug=slug).assessment)
         self._test_dp(
-            rewrite_data_files, "data-pivot-invitro-endpoint", "invitro-endpoint", db_keys
+            rewrite_data_files, slug, "invitro-endpoint", db_keys, check_dataset_file=False
         )
+        assert [row["IVEndpoint name"] for row in self.dataset] == ["Endpoint 1"]
 
     def test_invitro_endpoint_group(self, rewrite_data_files: bool, db_keys):
+        slug = "data-pivot-invitro-endpoint-group"
+        build_invitro_data(models.Visual.objects.get(slug=slug).assessment)
         self._test_dp(
-            rewrite_data_files,
-            "data-pivot-invitro-endpoint-group",
-            "invitro-endpoint-group",
-            db_keys,
+            rewrite_data_files, slug, "invitro-endpoint-group", db_keys, check_dataset_file=False
         )
+        assert [row["dose"] for row in self.dataset] == [0.0, 10.0, 100.0]
 
 
 @pytest.mark.django_db
