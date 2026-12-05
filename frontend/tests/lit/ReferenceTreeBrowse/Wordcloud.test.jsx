@@ -17,7 +17,7 @@ import React from "react";
             return this;
         },
     });
-    window.$ = arg => wrap(typeof arg === "string" ? document.createElement("div") : arg);
+    window.$.impl = arg => wrap(typeof arg === "string" ? document.createElement("div") : arg);
 }
 
 // happy-dom doesn't implement canvas; d3-cloud only needs text metrics and pixel data, so each

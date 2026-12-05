@@ -1,11 +1,5 @@
 import {beforeEach, describe, expect, it} from "bun:test";
 
-// Global $ mock for the modules that require it
-global.$ = {
-    fn: {},
-    prototype: {},
-};
-
 // Create a basic DOM structure for testing
 beforeEach(() => {
     document.body.innerHTML = `
