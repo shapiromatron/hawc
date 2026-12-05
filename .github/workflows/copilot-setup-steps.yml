@@ -66,9 +66,3 @@ jobs:
       - name: install
         run: |
           bun install --cwd ./frontend --frozen-lockfile
-
-      # check environment is setup correctly
-      # - name: test
-      #   run: |
-      #     pytest --record-mode=none
-      #     bun run --cwd ./frontend test

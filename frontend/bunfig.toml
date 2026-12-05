@@ -1,6 +1,9 @@
 env = false
 telemetry = false
 
+[install]
+minimumReleaseAge = "7d"
+
 [test]
 preload = ["./scripts/setup-tests.ts"]
 root = "./tests"
