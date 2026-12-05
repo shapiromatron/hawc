@@ -32,6 +32,8 @@ const result = await Bun.build({
     naming: {entry: "[dir]/[name]-[hash].js", chunk: "chunks/[name]-[hash].js"},
     splitting: true,
     minify: true,
+    // libraries (react, mobx, ...) include slow development-only code unless this is "production"
+    define: {"process.env.NODE_ENV": '"production"'},
     plugins,
 });
 
