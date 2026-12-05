@@ -196,16 +196,35 @@ class TestClient(LiveServerTestCase, TestCase):
         assert isinstance(experiment, dict) and animal_group["name"] == animal_group_name
 
         # endpoint + endpoint group
+        # the live server uses its own connection; create terms through the api to commit them
+        admin = HawcClient(self.live_server_url)
+        admin.authenticate("admin@hawcproject.org", "pw")
+        term_ids = {}
+        parent_id = None
+        for uid, (term_type, name) in enumerate(
+            [
+                (1, "Hepatic"),
+                (2, "Liver"),
+                (3, "Organ weight"),
+                (4, "Relative weight"),
+                (5, "Name"),
+            ],
+            start=9000,
+        ):
+            (term,) = admin.vocab.bulk_create(
+                [{"uid": uid, "type": term_type, "name": name, "parent_id": parent_id}]
+            )
+            term_ids[term_type] = parent_id = term["id"]
         data = dict(
             animal_group_id=animal_group["id"],
             name="Relative liver weight",
-            name_term=5,
+            name_term=term_ids[5],
             system="Hepatic",
-            system_term=1,
+            system_term=term_ids[1],
             organ="Liver",
-            organ_term=2,
+            organ_term=term_ids[2],
             effect="Organ weight",
-            effect_term=3,
+            effect_term=term_ids[3],
             effect_subtype="Relative weight",
             effect_subtype_term=None,
             litter_effects="NA",

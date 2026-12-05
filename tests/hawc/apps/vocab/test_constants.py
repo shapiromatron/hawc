@@ -1,43 +1,50 @@
 import pytest
 
-from hawc.apps.vocab.constants import VocabularyNamespace, VocabularyTermType
+from hawc.apps.vocab import constants
 
 
 class TestVocabularyNamespace:
     def test_display_choices(self):
-        assert VocabularyNamespace.display_choices() == [
+        assert constants.VocabularyNamespace.display_choices() == [
             (1, "EPA Environmental health vocabulary"),
             (2, "EPA ToxRefDB vocabulary"),
         ]
 
     @pytest.mark.parametrize(
-        ("obj", "value"),
+        ("namespace", "name", "url"),
         [
-            (VocabularyNamespace.EHV, "EPA Environmental health vocabulary"),
-            (VocabularyNamespace.ToxRefDB, "EPA ToxRefDB vocabulary"),
+            (
+                constants.VocabularyNamespace.EHV,
+                "EPA Environmental health vocabulary",
+                "/vocab/ehv/",
+            ),
+            (
+                constants.VocabularyNamespace.ToxRefDB,
+                "EPA ToxRefDB vocabulary",
+                "/vocab/toxrefdb/",
+            ),
         ],
     )
-    def test_display_name(self, obj: VocabularyNamespace, value):
-        assert obj.display_name == value
-
-    @pytest.mark.parametrize(
-        ("obj", "url"),
-        [
-            (VocabularyNamespace.EHV, "/vocab/ehv/"),
-            (VocabularyNamespace.ToxRefDB, "/vocab/toxrefdb/"),
-        ],
-    )
-    def test_display_url(self, obj: VocabularyNamespace, url):
-        assert obj.display_url == url
+    def test_display(self, namespace, name, url):
+        assert namespace.display_name == name
+        assert namespace.display_url == url
 
 
 class TestVocabularyTermType:
     def test_value_to_text_field(self):
-        mapping = VocabularyTermType.value_to_text_field()
-        assert mapping[VocabularyTermType.system] == VocabularyTermType.system.name
-        assert mapping[VocabularyTermType.endpoint_name] == "name"
+        assert constants.VocabularyTermType.value_to_text_field() == {
+            1: "system",
+            2: "organ",
+            3: "effect",
+            4: "effect_subtype",
+            5: "name",
+        }
 
     def test_value_to_term_field(self):
-        mapping = VocabularyTermType.value_to_term_field()
-        assert mapping[VocabularyTermType.system] == "system_term_id"
-        assert mapping[VocabularyTermType.endpoint_name] == "name_term_id"
+        assert constants.VocabularyTermType.value_to_term_field() == {
+            1: "system_term_id",
+            2: "organ_term_id",
+            3: "effect_term_id",
+            4: "effect_subtype_term_id",
+            5: "name_term_id",
+        }
