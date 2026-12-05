@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from hawc.apps.summary import constants, models
 
+from ..epimeta.data import build_epimeta_data
 from ..invitro.data import build_invitro_data
 from ..test_utils import check_api_json_data, get_client
 
@@ -297,7 +298,12 @@ class TestVisualDataPivot:
         self._test_dp(rewrite_data_files, "data-pivot-epi", "epi", db_keys)
 
     def test_epimeta(self, rewrite_data_files: bool, db_keys):
-        self._test_dp(rewrite_data_files, "data-pivot-epimeta", "epimeta", db_keys)
+        # epi meta-analysis data is built here, rather than in the fixture; ids are not stable so
+        # the dataset is checked directly instead of against a file
+        slug = "data-pivot-epimeta"
+        build_epimeta_data(models.Visual.objects.get(slug=slug).assessment)
+        self._test_dp(rewrite_data_files, slug, "epimeta", db_keys, check_dataset_file=False)
+        assert [row["meta result label"] for row in self.dataset] == ["Result 1"]
 
     def test_invitro_endpoint(self, rewrite_data_files: bool, db_keys):
         # in vitro data is built here, rather than in the fixture; ids are not stable so the
