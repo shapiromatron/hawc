@@ -25,6 +25,7 @@ updates:
           - "*"
     cooldown:
       default-days: 7
+    ignore:
       - dependency-name: "mobx"
         update-types: ["version-update:semver-major"]
       - dependency-name: "mobx-react"
