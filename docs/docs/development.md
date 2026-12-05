@@ -6,14 +6,13 @@ following applications installed on your local development system:
 
 - [Git](https://git-scm.com/)
 - [uv](https://docs.astral.sh/uv/)
-- [Node.js](https://nodejs.org) LTS v22
-- [Yarn](https://yarnpkg.com/) < 2
+- [Bun](https://bun.sh/) v1.4.5
 - [PostgreSQL](https://www.postgresql.org/) >= 16
 
 When writing code for HAWC, there are a few requirements for code acceptance. We have built-in CI using github actions for enforcement:
 
 - Python code must comply with code formatters and linters: ruff
-- Javascript code must comply with eslint formatters
+- Javascript code must comply with the bun type checker and formatter (`bun check` and `bun fmt`)
 - All unit-test must pass; please write test when contributing new code
 
 See below for more details on how to automatically lint/format your code.
@@ -46,9 +45,8 @@ For Windows, using Anaconda or Miniconda is preferred for additional dependencie
 conda create --name hawc
 conda activate hawc
 conda install python=3.14 postgresql
-conda install -c conda-forge nodejs
-conda install -c conda-forge yarn=1.22.19
 python -m pip install -U uv
+powershell -c "irm bun.sh/install.ps1 | iex"
 
 :: clone repository; we'll put in dev but you can put anywhere
 mkdir %HOMEPATH%\dev
@@ -92,17 +90,17 @@ poe sync-dev
 uv run poe run-py
 ```
 
-In a second terminal, run the node development webserver for javascript:
+In a second terminal, run the bun development webserver for javascript:
 
 ```bash title="Terminal #2"
 # navigate to frontend folder
 cd ~/dev/hawc/frontend
 
 # install javascript dependencies
-yarn install
+bun install
 
-# start node hot-reloading server
-uv run poe run-py
+# start bun hot-reloading server
+bun run dev
 ```
 
 If you navigate to [localhost](http://127.0.0.1:8000/) and see a website, you're ready to begin coding!
@@ -125,7 +123,7 @@ poe sync-dev
 poe run-py
 ```
 
-In a second terminal, run the node development webserver for javascript:
+In a second terminal, run the bun development webserver for javascript:
 
 ```batch title="Terminal #2"
 :: activate our environment
@@ -135,10 +133,10 @@ conda activate hawc
 cd %HOMEPATH%\dev\hawc\frontend
 
 :: install javascript dependencies
-yarn install
+bun install
 
-:: start node hot-reloading server
-poe run-js
+:: start bun hot-reloading server
+bun run dev
 ```
 
 If you navigate to [localhost](http://127.0.0.1:8000/) and see a website, you're ready to begin coding!
@@ -399,10 +397,10 @@ done
 
 - [Python for VS Code](https://marketplace.visualstudio.com/items?itemName=ms-python.python)
 - [Ruff](https://marketplace.visualstudio.com/items?itemName=charliermarsh.ruff)
-- [Biome for VS Code](https://marketplace.visualstudio.com/items?itemName=biomejs.biome)
+- [Bun for VS Code](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode)
 - [Code Spell Checker](https://marketplace.visualstudio.com/items?itemName=streetsidesoftware.code-spell-checker)
 
-When using the recommended settings below, your python and javascript code should automatically format whenever you save to fix most, but not all requirements. In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
+When using the recommended settings below, your python code should automatically format whenever you save to fix most, but not all requirements. Javascript is formatted and checked with bun; run `poe format-js` to format and `poe lint-js` to check (or `bun fmt` and `bun check` from the `frontend` folder). In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
 
 ```json
 {
@@ -432,16 +430,6 @@ When using the recommended settings below, your python and javascript code shoul
     "python.testing.pytestEnabled": true,
     "ruff.importStrategy": "fromEnvironment",
     "ruff.nativeServer": "on",
-    "[javascript][javascriptreact]": {
-        "editor.defaultFormatter": "biomejs.biome",
-        "editor.formatOnSave": true,
-        "editor.codeActionsOnSave": {
-            "source.organizeImports.biome": "always",
-            "source.fixAll": "always"
-        }
-    },
-    "biome.lsp.bin": "./frontend/node_modules/.bin/biome",
-    "biome.configurationPath": "./frontend/biome.json",
     "[markdown]": {
         "editor.formatOnSave": true,
         "editor.wordWrap": "bounded",
@@ -509,7 +497,7 @@ poe loc
 
 Most tests for the `hawc-client` package are integrated into our standard test suite using pytest. However, the interactive tests which require interacting with the HTML DOM to download figures and images couldn't be integrated into the standard test suite without significant effort. Therefore, it requires manually running a test using our test fixture.
 
-To run this script, start the django webserver using the hawc-fixture database. It must be running on port 8000, and the django webserver as well as the node javascript server. Make sure that the django debug toolbar is not enabled:
+To run this script, start the django webserver using the hawc-fixture database. It must be running on port 8000, and the django webserver as well as the bun javascript server. Make sure that the django debug toolbar is not enabled:
 
 ```bash
 export "DJANGO_SETTINGS_MODULE=hawc.main.settings.unittest"

@@ -1,3 +1,4 @@
+import $ from "$";
 import * as d3 from "d3";
 import _ from "lodash";
 import {autorun, toJS} from "mobx";
@@ -8,7 +9,6 @@ import React from "react";
 import Endpoint from "@/animal/Endpoint";
 import bindTooltip from "@/shared/components/Tooltip";
 import h from "@/shared/utils/helpers";
-import $ from "$";
 
 import Tooltip from "./Tooltip";
 

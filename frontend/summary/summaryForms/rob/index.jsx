@@ -1,8 +1,7 @@
+import $ from "$";
 import {Provider} from "mobx-react";
 import React from "react";
 import {createRoot} from "react-dom/client";
-
-import $ from "$";
 
 import {createRobStore} from "../stores";
 import App from "./App";

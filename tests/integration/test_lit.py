@@ -146,6 +146,8 @@ class TestLiterature(PlaywrightTestCase):
         # go back and check delete again
         page.get_by_text("Actions").click()
         page.get_by_role("link", name="View Workflows").click()
+        # wait for scripts (htmx) to initialize before interacting with the new page
+        page.wait_for_load_state()
         expect(page.get_by_title("Click to update")).to_be_visible()
         page.get_by_title("Click to update").click()
         expect(page.get_by_title("Click to update")).not_to_be_visible()

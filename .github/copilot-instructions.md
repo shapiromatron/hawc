@@ -10,12 +10,12 @@ HAWC is a web-based platform for capturing, analyzing, and sharing data related 
 - `frontend/tests/`: JavaScript/React tets
 - `compose/`: Docker Compose files and deployment configuration
 - `tests/`: Python backend tests
-- `tests/integration/`: Python integration tests which require the JavaScript code to be compiled. This can be done either in a separate process (via `npm run start`; preferred) or built (via `npm run build`).
+- `tests/integration/`: Python integration tests which require the JavaScript code to be compiled. This can be done either in a separate process (via `poe run-js`; preferred) or built (via `bun run --cwd ./frontend build`).
 - `docs/`: documentation for development and overall structure of application
 
 ## Getting Started
 
-To set up your development environment from scratch, ensure uv is installed, and then run these
+To set up your development environment from scratch, ensure uv and bun (v1.4.5) are installed, and then run these
 commands:
 
 ```bash
@@ -40,8 +40,8 @@ Once your environment is set up, you can start the development servers.
 ## Libraries and Frameworks
 
 - **Backend:** Python 3.14, Django, uv (dependency management, packaging)
-- **Frontend:** React, MobX, Yarn (dependency management), Vite (build tool)
-- **Testing:** Pytest, Coverage.py, Playwright (integration), Jest (JS unit tests)
+- **Frontend:** React, MobX, Bun (runtime, dependency management, bundler, formatter, type checker)
+- **Testing:** Pytest, Coverage.py, Playwright (integration), Bun test (JS unit tests)
 
 The HAWC application is a mixture of Django HTML templates for some pages, and then a Django API plus JavaScript application for serving more dynamic pages. We use simpler HTML templates where possible, and only use JavaScript for more complex interactions. We are increasingly using htmx for more complex django HTML template based interactions.
 
@@ -51,7 +51,7 @@ The HAWC application is a mixture of Django HTML templates for some pages, and t
    - Lint with `poe lint-py` (ruff)
    - HTML linting with `poe lint-html`
 - **JavaScript:**
-   - Lint with `yarn --cwd ./frontend run lint` (uses biome.js)
+   - Lint with `bun run --cwd ./frontend lint` (uses `bun check` and `bun fmt --check`)
 
 ## Testing (Python)
 
@@ -59,7 +59,7 @@ Run backend tests: `pytest --record-mode=none`
 
 ## Testing (JavaScript)
 
-Run frontend tests: `yarn --cwd ./frontend run test`
+Run frontend tests: `bun run --cwd ./frontend test`
 
 ## Testing (Integration)
 
@@ -68,7 +68,7 @@ Integration tests require both backend and frontend to be available.  The integr
 Python integration tests which require the JavaScript code to be compiled. To compile:
 
 - **Preferred:** Start the frontend in a separate process: `poe run-js`
-- **Alternative:** Build the frontend before running integration tests: `yarn --cwd ./frontend build`
+- **Alternative:** Build the frontend before running integration tests: `bun run --cwd ./frontend build`
 
 The preferred approach allows for faster development cycles since it doesn't require a compile step.
 

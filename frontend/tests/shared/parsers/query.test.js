@@ -1,5 +1,8 @@
 import assert from "assert";
+import {describe, it} from "bun:test";
+
 import _ from "lodash";
+
 import {parse} from "@/shared/parsers/query";
 
 const getValue = i => i,

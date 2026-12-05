@@ -189,7 +189,7 @@ type = "virtualenv"
 help = "Sync dev environment after code checkout"
 sequence = [
   {cmd = "uv sync --all-groups --all-packages"},
-  {cmd = "yarn --cwd frontend"},
+  {cmd = "bun install --cwd frontend"},
   {cmd = "python manage.py migrate"},
   {cmd = "python manage.py recreate_views"},
 ]
@@ -200,21 +200,21 @@ cmd = "python manage.py runserver"
 
 [tool.poe.tasks.run-js]
 help = "Run javascript developer environment"
-cmd = "npm --prefix ./frontend run start"
+cmd = "bun run --cwd ./frontend dev"
 
 [tool.poe.tasks.test]
 help = "Run python tests"
 cmd = "py.test"
 
 [tool.poe.tasks.test-integration]
-help = "Run integration tests (requires `npm run start`)"
+help = "Run integration tests (requires `poe run-js`)"
 sequence = [
   {cmd = "playwright install --with-deps chromium"},
   {shell = "INTEGRATION_TESTS=1 py.test -sv tests/integration/"},
 ]
 
 [tool.poe.tasks.test-integration-debug]
-help = "Run integration tests in debug mode (requires `npm run start`)"
+help = "Run integration tests in debug mode (requires `poe run-js`)"
 sequence = [
   {cmd = "playwright install --with-deps chromium"},
   {shell = "INTEGRATION_TESTS=1 PWDEBUG=1 py.test -sv tests/integration/"},
@@ -222,7 +222,7 @@ sequence = [
 
 [tool.poe.tasks.test-js]
 help = "Run javascript tests"
-cmd = "npm --prefix ./frontend run test"
+cmd = "bun run --cwd ./frontend test"
 
 [tool.poe.tasks.format]
 help = "Fix formatting issues where possible"
@@ -237,7 +237,7 @@ sequence = [
 
 [tool.poe.tasks.format-js]
 help = "Fix javascript formatting issues where possible"
-cmd = "npm --prefix ./frontend run format"
+cmd = "bun run --cwd ./frontend format"
 
 [tool.poe.tasks.format-html]
 help = "Fix HTML formatting issues where possible"
@@ -260,7 +260,7 @@ sequence = [
 
 [tool.poe.tasks.lint-js]
 help = "Check javascript formatting issues"
-cmd = "npm --prefix ./frontend run lint"
+cmd = "bun run --cwd ./frontend lint"
 
 [tool.poe.tasks.lint-html]
 help = "Check HTML formatting issues where possible"
@@ -273,7 +273,7 @@ sequence = [
 [tool.poe.tasks.build]
 help = "Build package"
 sequence = [
-  {cmd = "npm --prefix ./frontend run build"},
+  {cmd = "bun run --cwd ./frontend build"},
   {cmd = "python manage.py set_git_commit"},
   {cmd = "uv build --wheel --clear"},
   {cmd = "uv export --quiet --no-dev --frozen --no-annotate --no-header --no-emit-local --output-file=dist/requirements.txt"},
