@@ -1,156 +1,123 @@
 import pytest
-from django.test.client import Client
 from django.urls import reverse
-from pytest_django.asserts import assertTemplateUsed
 
-from hawc.apps.eco.models import Design
+from hawc.apps.eco import models
 
-_successful_post = {
-    "name": "example eco design",
-    "design": "1",
-    "study_setting": "6",
-    "countries": ["2"],
-    "states": [],
-    "ecoregions": ["110"],
-    "habitats": ["12"],
-    "habitats_as_reported": "habitat here",
-    "climates": ["103"],
-    "climates_as_reported": "climate here",
-}
+from .test_views import design_data
 
 
 @pytest.mark.django_db
 class TestCreatePermissions:
-    def test_success(self, db_keys):
-        # with authentication
-        url = reverse("eco:design_create", kwargs={"pk": db_keys.study_working})
-        c = Client()
-        assert c.login(username="admin@hawcproject.org", password="pw") is True
-        response = c.get(url)
-        assert response.status_code == 200
+    def test_success(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design_create", args=(eco_data.study.id,))
+        for user in (eco_roles.admin, eco_roles.pm, eco_roles.team):
+            client = make_client(user)
+            assert client.get(url).status_code == 200
+            n = models.Design.objects.count()
+            resp = client.post(url, data=design_data(eco_data), follow=True)
+            assert resp.status_code == 200
+            assert models.Design.objects.count() == n + 1
 
-        n_designs = Design.objects.count()
-        with assertTemplateUsed("eco/design_update.html"):
-            response = c.post(
-                url,
-                data=_successful_post,
-                follow=True,
-            )
-            assert Design.objects.count() == n_designs + 1
-            n_designs += 1
-            assert response.status_code == 200
-
-    def test_failure(self, db_keys):
-        # without authentication
-        url = reverse("eco:design_create", kwargs={"pk": db_keys.study_working})
-        c = Client()
-        with assertTemplateUsed("403.html"):
-            c.get(url, follow=True)
-
-        with assertTemplateUsed("403.html"):
-            c.post(url, _successful_post, follow=True)
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, eco_data, eco_roles, role, make_client):
+        url = reverse("eco:design_create", args=(eco_data.study.id,))
+        client = make_client(getattr(eco_roles, role) if role else None)
+        n = models.Design.objects.count()
+        assert client.get(url).status_code == 403
+        assert client.post(url, data=design_data(eco_data)).status_code == 403
+        assert models.Design.objects.count() == n
 
 
 @pytest.mark.django_db
 class TestDetailPermissions:
-    def test_detail(self, db_keys):
-        # these users should have permission
-        users = (
-            "admin@hawcproject.org",
-            "pm@hawcproject.org",
-            "team@hawcproject.org",
-            "reviewer@hawcproject.org",
-        )
-        for user in users:
-            c = Client()
-            assert c.login(email=user, password="pw") is True
-            response = c.get(reverse("eco:design_detail", kwargs={"pk": db_keys.eco_design}))
-            assert response.status_code == 200
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_success(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role))
+        assert client.get(eco_data.design.get_absolute_url()).status_code == 200
 
-        # anon user should not view
-        c = Client()
-        url = reverse("eco:design_detail", kwargs={"pk": db_keys.eco_design})
-        response = c.get(url)
-        assert response.status_code == 403
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_failure(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role) if role else None)
+        assert client.get(eco_data.design.get_absolute_url()).status_code == 403
 
 
 @pytest.mark.django_db
 class TestUpdatePermissions:
-    def test_success(self, db_keys):
-        clients = ("admin@hawcproject.org", "pm@hawcproject.org")
-        for client in clients:
-            c = Client()
-            assert c.login(email=client, password="pw") is True
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_success(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role))
+        url = eco_data.design.get_update_url()
+        assert client.get(url).status_code == 200
+        resp = client.post(url, data=design_data(eco_data, name=f"by {role}"), follow=True)
+        assert resp.status_code == 200
+        eco_data.design.refresh_from_db()
+        assert eco_data.design.name == f"by {role}"
 
-            # django template views
-            view = "eco:design_update"
-            pk = db_keys.eco_design
-            response = c.get(reverse(view, args=(pk,)))
-            assert response.status_code == 200
-
-            # check post updates `eco_design`
-            with assertTemplateUsed("eco/design_detail.html"):
-                response = c.post(
-                    reverse(
-                        "eco:design_update",
-                        kwargs={"pk": db_keys.eco_design},
-                    ),
-                    data=_successful_post,
-                    follow=True,
-                )
-                assert response.status_code == 200
-
-    def test_failure(self, db_keys):
-        c = Client()
-
-        view = "eco:design_update"
-        with assertTemplateUsed("403.html"):
-            response = c.get(
-                reverse(
-                    view,
-                    kwargs={"pk": db_keys.eco_design},
-                ),
-                follow=True,
-            )
-            assert response.status_code == 403
-
-        # check POST
-        with assertTemplateUsed("403.html"):
-            response = c.post(
-                reverse(
-                    "eco:design_update",
-                    kwargs={"pk": db_keys.eco_design},
-                ),
-                {"name": "foo manchu"},
-            )
-            assert response.status_code == 403
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role) if role else None)
+        url = eco_data.design.get_update_url()
+        assert client.get(url).status_code == 403
+        assert client.post(url, data=design_data(eco_data, name="nope")).status_code == 403
+        eco_data.design.refresh_from_db()
+        assert eco_data.design.name == "Design 1"
 
 
 @pytest.mark.django_db
 class TestDeletePermissions:
-    def test_success(self, db_keys):
-        clients = ("admin@hawcproject.org", "pm@hawcproject.org")
-        for client in clients:
-            c = Client()
-            assert c.login(email=client, password="pw") is True
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_success(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role))
+        assert client.get(eco_data.design.get_delete_url()).status_code == 200
 
-            # django template views
-            view = "eco:design_delete"
-            response = c.get(reverse(view, kwargs={"pk": db_keys.eco_design}))
-            assert response.status_code == 200
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, eco_data, eco_roles, role, make_client):
+        client = make_client(getattr(eco_roles, role) if role else None)
+        url = eco_data.design.get_delete_url()
+        assert client.get(url).status_code == 403
+        assert client.post(url).status_code == 403
+        assert models.Design.objects.filter(id=eco_data.design.id).exists()
 
-    def test_failure(self, db_keys):
-        c = Client()
 
-        view = "eco:design_delete"
-        with assertTemplateUsed("403.html"):
-            response = c.get(reverse(view, kwargs={"pk": db_keys.eco_design}), follow=True)
-            assert response.status_code == 403
+@pytest.mark.django_db
+class TestHtmxPermissions:
+    @pytest.mark.parametrize("name", ["design", "cause", "effect", "result"])
+    def test_read_permissions(self, eco_data, eco_roles, name, make_client):
+        pk = getattr(eco_data, name).id
+        url = reverse(
+            f"eco:{name}-htmx" if name != "design" else "eco:design-htmx", args=(pk, "read")
+        )
+        assert make_client(eco_roles.reviewer, htmx=True).get(url).status_code == 200
+        assert make_client(eco_roles.other, htmx=True).get(url).status_code == 403
+        assert make_client(htmx=True).get(url).status_code == 403
 
-        # check POST
-        with assertTemplateUsed("403.html"):
-            response = c.post(
-                reverse("eco:design_update", kwargs={"pk": db_keys.eco_design}),
-                {"name": "foo manchu"},
-            )
-            assert response.status_code == 403
+    @pytest.mark.parametrize(
+        ("name", "action", "method"),
+        [
+            ("design", "update", "get"),
+            ("cause", "update", "get"),
+            ("effect", "update", "get"),
+            ("result", "update", "get"),
+            ("cause", "delete", "post"),
+            ("effect", "delete", "post"),
+            ("result", "delete", "post"),
+            ("cause", "clone", "post"),
+            ("effect", "clone", "post"),
+            ("result", "clone", "post"),
+        ],
+    )
+    def test_edit_permissions(self, eco_data, eco_roles, name, action, method, make_client):
+        pk = getattr(eco_data, name).id
+        route = "eco:design-htmx" if name == "design" else f"eco:{name}-htmx"
+        url = reverse(route, args=(pk, action))
+        for user in (eco_roles.reviewer, eco_roles.other, None):
+            client = make_client(user, htmx=True)
+            assert getattr(client, method)(url).status_code == 403
+        assert getattr(make_client(eco_roles.team, htmx=True), method)(url).status_code == 200
+
+    @pytest.mark.parametrize("name", ["cause", "effect", "result"])
+    def test_create_permissions(self, eco_data, eco_roles, name, make_client):
+        url = reverse(f"eco:{name}-htmx", args=(eco_data.design.id, "create"))
+        for user in (eco_roles.reviewer, eco_roles.other, None):
+            assert make_client(user, htmx=True).get(url).status_code == 403
+        assert make_client(eco_roles.team, htmx=True).get(url).status_code == 200
