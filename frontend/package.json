@@ -26,15 +26,15 @@
     "assert": "^2.0.0",
     "jsdom": "^31.0.1",
     "peggy": "^5.1.1",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vite-plugin-externals": "^0.6.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "clipboard": "~2.0.11",
     "d3": "7.9.2",
     "d3-arrow": "^0.0.25",
-    "d3-cloud": "^2.0.0",
+    "d3-cloud": "^2.0.1",
     "datatables.net-dt": "^3.1.6",
     "lodash": "^4.18.1",
     "mobx": "^6.16.1",
@@ -48,7 +48,7 @@
     "react-dom": "^18.3.1",
     "react-plotly.js": "^4.1.0",
     "react-quill": "^2.0.0",
-    "react-tabs": "~6.1.1",
+    "react-tabs": "~6.1.3",
     "slugify": "^1.6.9",
     "sortablejs": "~1.15.7",
     "tablesort": "~5.7.1",
