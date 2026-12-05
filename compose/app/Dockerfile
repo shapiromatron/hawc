@@ -29,7 +29,7 @@ COPY ./dist /app/build/dist
 WORKDIR /app/build
 
 RUN python -m pip install -U pip --root-user-action=ignore && \
-    python -m pip install "$(ls -t dist/hawc-*.whl | head -1)" --no-cache-dir -c dist/requirements.txt && \
+    python -m pip install "$(ls -t dist/hawc-*.whl | head -1)" --no-cache-dir -c dist/requirements.txt --no-require-hashes && \
     mkdir -p /app/logs && \
     python -m pip uninstall -y pip setuptools && \
     rm -rf /app/build && \
