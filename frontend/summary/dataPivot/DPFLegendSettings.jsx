@@ -1,12 +1,12 @@
+import $ from "$";
 import * as d3 from "d3";
 
 import HAWCModal from "@/shared/utils/HAWCModal";
-import $ from "$";
 
 import DataPivot from "./DataPivot";
 import DataPivotLegend from "./DataPivotLegend";
-import StyleViewer from "./StyleViewer";
 import {NULL_CASE} from "./shared";
+import StyleViewer from "./StyleViewer";
 
 const build_tr = function (label, input) {
         return $("<tr>").append(`<th>${label}</th>`).append($("<td>").append(input));

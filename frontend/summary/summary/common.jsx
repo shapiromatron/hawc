@@ -1,9 +1,9 @@
+import $ from "$";
 import * as d3 from "d3";
 import _ from "lodash";
 import textures from "textures";
 
 import HAWCUtils from "@/shared/utils/HAWCUtils";
-import $ from "$";
 
 const Patterns = {
         solid: "solid",

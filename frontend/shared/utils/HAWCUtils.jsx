@@ -1,12 +1,11 @@
+import $ from "$";
 import * as d3 from "d3";
 import _ from "lodash";
 import slugify from "slugify";
 import Tablesort from "tablesort";
 
-import $ from "$";
-
-import Hero from "./Hero";
 import h from "./helpers";
+import Hero from "./Hero";
 
 class HAWCUtils {
     static Hero = Hero;
@@ -192,7 +191,7 @@ class HAWCUtils {
     static isHTML(str) {
         var a = document.createElement("div");
         a.innerHTML = str;
-        for (var c = a.childNodes, i = c.length; i--; ) {
+        for (var c = a.childNodes, i = c.length; i--;) {
             if (c[i].nodeType == 1) return true;
         }
         return false;

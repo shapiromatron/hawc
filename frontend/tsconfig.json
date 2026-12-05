@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "Preserve",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "allowJs": true,
+        "checkJs": false,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "strict": false,
+        "experimentalDecorators": true,
+        "types": ["bun"],
+        "paths": {
+            "@/*": ["./*"],
+            "$": ["./shared/jquery.js"]
+        }
+    },
+    "include": ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules", "shared/parsers/*.js"]
+}

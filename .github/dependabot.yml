@@ -15,7 +15,7 @@ updates:
       - dependency-name: "Django"
         update-types: ["version-update:semver-major"]
 
-  - package-ecosystem: "npm"
+  - package-ecosystem: "bun"
     directory: "/frontend"
     schedule:
       interval: "monthly"
@@ -25,9 +25,6 @@ updates:
           - "*"
     cooldown:
       default-days: 7
-    ignore:
-      - dependency-name: "@biomejs/biome"
-        update-types: ["version-update:semver-minor"]
       - dependency-name: "mobx"
         update-types: ["version-update:semver-major"]
       - dependency-name: "mobx-react"
