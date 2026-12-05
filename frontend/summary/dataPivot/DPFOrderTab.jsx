@@ -1,6 +1,5 @@
-import _ from "lodash";
-
 import $ from "$";
+import _ from "lodash";
 
 import {filterLogicHelpText, filterQueryHelpText} from "../summary/filters";
 import buildSortingTable from "./components/SortTable";

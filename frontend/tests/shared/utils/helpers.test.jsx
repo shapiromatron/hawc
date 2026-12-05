@@ -1,3 +1,5 @@
+import {describe, it} from "bun:test";
+
 import {addOuterTag, escapeRegex, markKeywords} from "@/shared/utils/_helpers";
 
 import assert from "../../helpers";

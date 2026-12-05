@@ -1,9 +1,10 @@
-import HAWCModal from "@/shared/utils/HAWCModal";
 import $ from "$";
 
+import HAWCModal from "@/shared/utils/HAWCModal";
+
+import {NULL_CASE} from "./shared";
 import {StyleLine, StyleRectangle, StyleSymbol, StyleText} from "./Styles";
 import StyleViewer from "./StyleViewer";
-import {NULL_CASE} from "./shared";
 
 const _build_options = function (styles) {
         return styles.map(v =>

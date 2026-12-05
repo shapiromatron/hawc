@@ -1,0 +1,17 @@
+env = false
+telemetry = false
+
+[test]
+preload = ["./scripts/setup-tests.ts"]
+root = "./tests"
+
+[fmt]
+printWidth = 100
+tabWidth = 4
+trailingComma = "es5"
+arrowParens = "avoid"
+bracketSpacing = false
+bracketSameLine = true
+sortImports = true
+sortPackageJson = true
+ignorePatterns = ["shared/parsers/*.js"]
