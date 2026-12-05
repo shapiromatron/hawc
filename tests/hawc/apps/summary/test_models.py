@@ -4,6 +4,8 @@ import pytest
 from hawc.apps.summary import constants, models
 from hawc.apps.summary.constants import StudyType, VisualType
 
+from ..invitro.data import build_invitro_data
+
 
 @pytest.mark.django_db
 class TestSummaryTable:
@@ -100,6 +102,7 @@ class TestVisual:
             evidence_type=StudyType.IN_VITRO,
             prefilters__export_style=constants.ExportStyle.EXPORT_ENDPOINT,
         ).first()
+        build_invitro_data(obj.assessment)
         export = obj._data_df_dpq()
         assert export.df.shape[0] > 0
 

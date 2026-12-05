@@ -29,7 +29,7 @@ def invalidate_endpoint_cache(sender, instance, **kwargs):
     elif instance_type is models.IVEndpoint:
         ids = [instance.id]
     elif instance_type is models.IVEndpointGroup:
-        ids = [instance.id]
+        ids = [instance.endpoint_id]
     elif instance_type is models.IVBenchmark:
         ids = [instance.endpoint_id]
 
