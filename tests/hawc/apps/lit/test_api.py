@@ -6,11 +6,13 @@ from django.core.cache import cache
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from hawc.apps.assessment.models import Assessment
 from hawc.apps.common.forms import ASSESSMENT_UNIQUE_MESSAGE
 from hawc.apps.lit import constants, models
 from hawc.apps.myuser.models import HAWCUser
 
 from ..test_utils import check_api_json_data, check_details_of_last_log_entry, get_client
+from ..udf.data import build_udf_data
 
 
 @pytest.mark.django_db
@@ -752,13 +754,17 @@ class TestReferenceViewSet:
         assert ref.has_user_tag_conflicts() is False
 
         # test tagging with UDF data
-        ref_udf = models.Reference.objects.filter(
-            study__assessment=db_keys.assessment_conflict_resolution
-        ).first()
-        update_udf_tags_url = reverse("lit:api:reference-tag", args=(ref_udf.pk,))
-        payload = {"tags": [33], "udf_data": {32: {"32-field1": "testing", "32-field2": "321"}}}
+        udf = build_udf_data(Assessment.objects.get(id=db_keys.assessment_conflict_resolution))
+        tag_id = udf.tag.id
+        update_udf_tags_url = reverse("lit:api:reference-tag", args=(udf.reference.pk,))
+        payload = {
+            "tags": [tag_id],
+            "udf_data": {tag_id: {f"{tag_id}-field1": "testing", f"{tag_id}-field2": "321"}},
+        }
         response = client.post(update_udf_tags_url, payload, format="json")
         assert response.status_code == 200
+        udf.tag_content.refresh_from_db()
+        assert udf.tag_content.content == {"field1": "testing", "field2": 321}
 
     def test_tagging_invalid(self, db_keys):
         client = APIClient()
@@ -778,14 +784,16 @@ class TestReferenceViewSet:
         assert response.json() == {"tags": "Array of tags must be valid primary keys"}
 
         # test invalid UDF
-        ref_udf = models.Reference.objects.filter(
-            study__assessment=db_keys.assessment_conflict_resolution
-        ).first()
-        update_udf_tags_url = reverse("lit:api:reference-tag", args=(ref_udf.pk,))
-        payload = {"tags": [33], "udf_data": {32: {"32-field1": "", "32-field2": "321"}}}
+        udf = build_udf_data(Assessment.objects.get(id=db_keys.assessment_conflict_resolution))
+        tag_id = udf.tag.id
+        update_udf_tags_url = reverse("lit:api:reference-tag", args=(udf.reference.pk,))
+        payload = {
+            "tags": [tag_id],
+            "udf_data": {tag_id: {f"{tag_id}-field1": "", f"{tag_id}-field2": "321"}},
+        }
         response = client.post(update_udf_tags_url, payload, format="json")
         assert response.status_code == 400
-        assert response.json() == {"UDF-form": [["32-field1", ["This field is required."]]]}
+        assert response.json() == {"UDF-form": [[f"{tag_id}-field1", ["This field is required."]]]}
 
     def test_merge_tag_permissions(self):
         team = get_client("team", api=True)
