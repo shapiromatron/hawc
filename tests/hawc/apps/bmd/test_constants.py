@@ -1,120 +1,198 @@
+import json
+
 import pybmds
 import pytest
-from model_bakery import baker
 from pybmds.constants import Dtype
+from pydantic import ValidationError
 
 from hawc.apps.animal.constants import DataType
-from hawc.apps.bmd.constants import (
-    BmdInputSettings,
-    ContinuousInputSettings,
-    DichotomousInputSettings,
-    SelectedModel,
-    bmds2_defaults,
-    get_input_options,
-)
-
-
-def prepare_endpoint(data_type: str, dose_units_id: int = 123):
-    """Build an unsaved Endpoint with cached doses, avoiding any database access."""
-    endpoint = baker.prepare("animal.Endpoint", data_type=data_type)
-    endpoint.doses = [{"id": dose_units_id, "name": "mg/kg", "values": [0, 1, 10]}]
-    return endpoint
-
-
-@pytest.fixture
-def dichotomous() -> pybmds.Session:
-    dataset = pybmds.DichotomousDataset(doses=[0, 1, 2, 3], ns=[10] * 4, incidences=[0, 1, 3, 6])
-    return pybmds.Session(dataset=dataset)
-
-
-@pytest.fixture
-def continuous() -> pybmds.Session:
-    dataset = pybmds.ContinuousDataset(
-        doses=[0, 1, 2, 3], ns=[10] * 4, means=[1, 2, 3, 5], stdevs=[1] * 4
-    )
-    return pybmds.Session(dataset=dataset)
+from hawc.apps.bmd import constants
 
 
 def test_bmds2_defaults():
-    assert isinstance(bmds2_defaults(), dict)
+    defaults = constants.bmds2_defaults()
+    assert {"logic", "model_options", "bmr_options"} <= set(defaults)
+    # cached
+    assert constants.bmds2_defaults() is defaults
 
 
-class TestDichotomousInputSettings:
-    def test_add_models(self, dichotomous):
-        DichotomousInputSettings(dose_units_id=1).add_models(dichotomous)
-        assert len(dichotomous.models) == 11
-        assert all(
-            m.settings.bmr_type == pybmds.DichotomousRiskType.ExtraRisk for m in dichotomous.models
+class TestChoices:
+    def test_dichotomous_bmr(self):
+        assert constants.DichtomoumsBmrChoices.Extra.label == "Extra Risk"
+        assert constants.DichtomoumsBmrChoices.Added.label == "Added Risk"
+
+    def test_continuous_bmr(self):
+        labels = [label for _, label in constants.ContinuousBmrChoices.choices]
+        assert labels == ["Standard Deviation", "Relative Deviation", "Absolute Deviation"]
+
+    def test_dist_type(self):
+        labels = [label for _, label in constants.ContinuousDistTypeChoices.choices]
+        assert labels == ["Constant", "Non-constant"]
+
+
+class TestInputSettings:
+    def test_dichotomous_defaults(self):
+        settings = constants.DichotomousInputSettings(dose_units_id=1)
+        assert settings.num_doses_dropped == 0
+        assert settings.bmr_type == pybmds.DichotomousRiskType.ExtraRisk
+        assert settings.bmr_value == 0.1
+
+    def test_continuous_defaults(self):
+        settings = constants.ContinuousInputSettings(dose_units_id=1)
+        assert settings.bmr_type == pybmds.ContinuousRiskType.StandardDeviation
+        assert settings.bmr_value == 1
+        assert settings.variance_model == pybmds.ContinuousDistType.normal
+
+    @pytest.mark.parametrize(
+        "cls", [constants.DichotomousInputSettings, constants.ContinuousInputSettings]
+    )
+    @pytest.mark.parametrize(
+        "kwargs", [{"num_doses_dropped": -1}, {"bmr_value": 0}, {"bmr_value": -1}, {}]
+    )
+    def test_invalid(self, cls, kwargs):
+        data = {"dose_units_id": 1, **kwargs}
+        if kwargs == {}:
+            data.pop("dose_units_id")
+        with pytest.raises(ValidationError):
+            cls(**data)
+
+    def test_add_models_dichotomous(self):
+        session = pybmds.Session(
+            dataset=pybmds.DichotomousDataset(
+                doses=[0, 1, 10], ns=[10, 10, 10], incidences=[0, 1, 5]
+            )
         )
-        assert all(m.settings.bmr == 0.1 for m in dichotomous.models)
+        constants.DichotomousInputSettings(dose_units_id=1, bmr_value=0.2).add_models(session)
+        assert len(session.models) == 11
+        assert {m.settings.bmr for m in session.models} == {0.2}
 
-
-class TestContinuousInputSettings:
-    def test_add_models(self, continuous):
-        ContinuousInputSettings(dose_units_id=1).add_models(continuous)
-        assert len(continuous.models) == 7
-        assert all(
-            m.settings.bmr_type == pybmds.ContinuousRiskType.StandardDeviation
-            for m in continuous.models
+    def test_add_models_continuous(self):
+        session = pybmds.Session(
+            dataset=pybmds.ContinuousDataset(
+                doses=[0, 1, 10], ns=[10, 10, 10], means=[1, 2, 3], stdevs=[1, 1, 1]
+            )
         )
-        assert all(m.settings.bmr == 1 for m in continuous.models)
+        settings = constants.ContinuousInputSettings(
+            dose_units_id=1,
+            bmr_value=2,
+            variance_model=pybmds.ContinuousDistType.normal_ncv,
+        )
+        settings.add_models(session)
+        assert len(session.models) == 7
+        assert {m.settings.bmr for m in session.models} == {2}
+        assert {m.settings.disttype for m in session.models} == {
+            pybmds.ContinuousDistType.normal_ncv
+        }
 
 
 class TestBmdInputSettings:
-    def test_add_models(self, continuous):
-        settings = BmdInputSettings(
-            dtype=Dtype.CONTINUOUS, settings=ContinuousInputSettings(dose_units_id=1)
+    def test_union_selection(self):
+        data = {
+            "dtype": "D",
+            "settings": {"dose_units_id": 1, "bmr_type": 1, "bmr_value": 0.1},
+        }
+        assert isinstance(
+            constants.BmdInputSettings.model_validate(data).settings,
+            constants.DichotomousInputSettings,
         )
-        settings.add_models(continuous)
-        assert len(continuous.models) == 7
 
+    def test_add_models(self):
+        session = pybmds.Session(
+            dataset=pybmds.DichotomousDataset(
+                doses=[0, 1, 10], ns=[10, 10, 10], incidences=[0, 1, 5]
+            )
+        )
+        settings = constants.BmdInputSettings(
+            dtype=Dtype.DICHOTOMOUS,
+            settings=constants.DichotomousInputSettings(dose_units_id=1),
+        )
+        settings.add_models(session)
+        assert len(session.models) == 11
+
+    def test_version(self):
+        with pytest.raises(ValidationError):
+            constants.BmdInputSettings(
+                version=1,
+                dtype=Dtype.CONTINUOUS,
+                settings=constants.ContinuousInputSettings(dose_units_id=1),
+            )
+
+    @pytest.mark.django_db
     @pytest.mark.parametrize(
-        ("data_type", "dtype", "settings_class"),
+        ("attr", "dtype", "settings_cls"),
         [
-            (DataType.DICHOTOMOUS, Dtype.DICHOTOMOUS, DichotomousInputSettings),
-            (DataType.DICHOTOMOUS_CANCER, Dtype.DICHOTOMOUS, DichotomousInputSettings),
-            (DataType.CONTINUOUS, Dtype.CONTINUOUS, ContinuousInputSettings),
+            ("continuous", Dtype.CONTINUOUS, constants.ContinuousInputSettings),
+            ("dichotomous", Dtype.DICHOTOMOUS, constants.DichotomousInputSettings),
+            ("dichotomous_cancer", Dtype.DICHOTOMOUS, constants.DichotomousInputSettings),
         ],
     )
-    def test_create_default(self, data_type, dtype, settings_class):
-        settings = BmdInputSettings.create_default(prepare_endpoint(data_type))
-        assert settings.dtype == dtype
-        assert isinstance(settings.settings, settings_class)
-        assert settings.settings.dose_units_id == 123
+    def test_create_default(self, bmd_data, attr, dtype, settings_cls):
+        endpoint = getattr(bmd_data, attr)
+        inputs = constants.BmdInputSettings.create_default(endpoint)
+        assert inputs.dtype == dtype
+        assert isinstance(inputs.settings, settings_cls)
+        # first dose units are used
+        assert inputs.settings.dose_units_id == endpoint.get_doses_json(False)[0]["id"]
 
-    def test_create_default_invalid(self):
-        endpoint = prepare_endpoint(DataType.PERCENT_DIFFERENCE)
+    @pytest.mark.django_db
+    def test_create_default_unsupported(self, bmd_data):
         with pytest.raises(ValueError, match="Cannot create default"):
-            BmdInputSettings.create_default(endpoint)
+            constants.BmdInputSettings.create_default(bmd_data.not_reported)
+
+    def test_roundtrip(self):
+        inputs = constants.BmdInputSettings(
+            dtype=Dtype.CONTINUOUS,
+            settings=constants.ContinuousInputSettings(dose_units_id=3, bmr_value=2),
+        )
+        data = json.loads(inputs.model_dump_json())
+        assert constants.BmdInputSettings.model_validate(data) == inputs
 
 
 class TestGetInputOptions:
-    @pytest.mark.parametrize(
-        ("data_type", "expected_dtype", "n_bmr_types", "n_dist_types"),
-        [
-            (DataType.CONTINUOUS, DataType.CONTINUOUS, 3, 2),
-            (DataType.DICHOTOMOUS, DataType.DICHOTOMOUS, 2, None),
-            (DataType.DICHOTOMOUS_CANCER, DataType.DICHOTOMOUS, 2, None),
-        ],
-    )
-    def test_valid(self, data_type, expected_dtype, n_bmr_types, n_dist_types):
-        options = get_input_options(data_type)
-        assert options["dtype"] == expected_dtype
-        assert len(options["bmr_types"]) == n_bmr_types
-        assert (len(options["dist_types"]) if "dist_types" in options else None) == n_dist_types
+    def test_continuous(self):
+        options = constants.get_input_options(DataType.CONTINUOUS)
+        assert options["dtype"] == DataType.CONTINUOUS
+        assert [t["label"] for t in options["bmr_types"]] == [
+            "Standard Deviation",
+            "Relative Deviation",
+            "Absolute Deviation",
+        ]
+        assert [t["label"] for t in options["dist_types"]] == ["Constant", "Non-constant"]
 
-    def test_invalid(self):
+    @pytest.mark.parametrize("dtype", [DataType.DICHOTOMOUS, DataType.DICHOTOMOUS_CANCER])
+    def test_dichotomous(self, dtype):
+        options = constants.get_input_options(dtype)
+        assert options["dtype"] == DataType.DICHOTOMOUS
+        assert [t["label"] for t in options["bmr_types"]] == ["Extra Risk", "Added Risk"]
+        assert "dist_types" not in options
+
+    @pytest.mark.parametrize("dtype", [DataType.NR, DataType.PERCENT_DIFFERENCE, "unknown"])
+    def test_unknown(self, dtype):
         with pytest.raises(ValueError, match="Unknown data type"):
-            get_input_options("invalid")
+            constants.get_input_options(dtype)
 
 
 class TestSelectedModel:
-    @pytest.mark.parametrize(
-        ("kwargs", "expected"),
-        [
-            ({}, {"model_index": None, "notes": ""}),
-            ({"model_index": 3, "notes": "abc"}, {"model_index": 3, "notes": "abc"}),
-        ],
-    )
-    def test_to_bmd_output(self, kwargs, expected):
-        assert SelectedModel(**kwargs).to_bmd_output() == expected
+    def test_defaults(self):
+        selected = constants.SelectedModel()
+        assert selected.version == 2
+        assert selected.bmds_model_index == -1
+        assert selected.model_dump(by_alias=True) == {
+            "version": 2,
+            "model_index": -1,
+            "bmdl": None,
+            "bmd": None,
+            "bmdu": None,
+            "model": "",
+            "bmr": "",
+            "notes": "",
+        }
+
+    def test_alias_validation(self):
+        selected = constants.SelectedModel.model_validate({"model_index": 3, "notes": "hi"})
+        assert selected.bmds_model_index == 3
+
+    def test_to_bmd_output(self):
+        assert constants.SelectedModel().to_bmd_output() == {"model_index": None, "notes": ""}
+        selected = constants.SelectedModel(model_index=2, notes="notes!")
+        assert selected.to_bmd_output() == {"model_index": 2, "notes": "notes!"}

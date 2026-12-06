@@ -128,8 +128,8 @@
     "trend test value": null
   },
   {
-    "BMD": 355.654,
-    "BMDL": 238.329,
+    "BMD": null,
+    "BMDL": null,
     "Dose 1": 0.0,
     "Dose 2": 1.0,
     "Dose 3": 10.0,
