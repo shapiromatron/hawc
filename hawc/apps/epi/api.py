@@ -305,17 +305,17 @@ class Exposure(ReadWriteSerializerMixin, EditPermissionsCheckMixin, AssessmentEd
             post_initial_create (bool): True if just after a create; False if just after an update
 
         """
-        if not post_initial_create:
-            # Delete the existing ct's associated with this exposure; since we don't require CT id's to be passed in
-            # this is the only good way I could come up with to do this.
-            models.CentralTendency.objects.filter(exposure=exposure).delete()
-
         # If a user is updating and doesn't supply a "central_tendencies" node, we just leave the previously saved CT's alone
         missing_needed_cts = post_initial_create
 
         cts = []
 
         if "central_tendencies" in self.request.data:
+            if not post_initial_create:
+                # Delete the existing ct's associated with this exposure; since we don't require CT id's to be passed in
+                # this is the only good way I could come up with to do this.
+                models.CentralTendency.objects.filter(exposure=exposure).delete()
+
             missing_needed_cts = True
 
             cts = self.request.data["central_tendencies"]

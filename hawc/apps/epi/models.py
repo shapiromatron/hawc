@@ -467,6 +467,9 @@ class Group(models.Model):
     def get_assessment(self):
         return self.comparison_set.get_assessment()
 
+    def get_study(self):
+        return self.comparison_set.get_study()
+
     def __str__(self):
         return self.name
 

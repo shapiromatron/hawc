@@ -10,13 +10,29 @@ import hawc.apps.epiv2.models as epiv2models
 from hawc.apps.animal.models import Experiment
 from hawc.apps.assessment import constants
 from hawc.apps.assessment.models import DoseUnits, Strain
-from hawc.apps.epi.models import ResultMetric
+from hawc.apps.epi.models import Country, Ethnicity, ResultMetric
 from hawc.apps.lit.models import Reference, ReferenceFilterTag
 from hawc.apps.myuser.models import HAWCUser
 from hawc.apps.study import constants as studyconstants
 from hawc.apps.study.models import Study
 from hawc.apps.summary.models import Visual
 from hawc_client import BaseClient, HawcClient, HawcClientException
+
+
+@pytest.fixture(scope="module", autouse=True)
+def committed_reference_data(django_db_setup, django_db_blocker):
+    """Reference data which must be committed, since the live server can't see test transactions."""
+    with django_db_blocker.unblock():
+        country = Country.objects.create(code="JP", name="Japan")
+        ethnicity = Ethnicity.objects.create(name="Asian")
+        metric = ResultMetric.objects.create(
+            metric="adjusted odds ratio", abbreviation="adjOR", order=10
+        )
+    yield
+    with django_db_blocker.unblock():
+        country.delete()
+        ethnicity.delete()
+        metric.delete()
 
 
 @pytest.mark.xdist_group(name="hawc_client")

@@ -4,6 +4,7 @@ import pytest
 from hawc.apps.summary import constants, models
 from hawc.apps.summary.constants import StudyType, VisualType
 
+from ..epi.data import build_epi_data
 from ..invitro.data import build_invitro_data
 
 
@@ -94,6 +95,7 @@ class TestVisual:
             visual_type=VisualType.DATA_PIVOT_QUERY,
             evidence_type=StudyType.EPI,
         ).first()
+        build_epi_data(obj.assessment)
         export = obj._data_df_dpq()
         assert export.df.shape[0] > 0
 

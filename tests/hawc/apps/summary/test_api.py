@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 from hawc.apps.assessment.models import Assessment
 from hawc.apps.summary import constants, models
 
+from ..epi.data import build_epi_data
 from ..epimeta.data import build_epimeta_data
 from ..epiv2.data import build_epiv2_data
 from ..invitro.data import build_invitro_data
@@ -297,7 +298,12 @@ class TestVisualDataPivot:
         )
 
     def test_epi(self, rewrite_data_files: bool, db_keys):
-        self._test_dp(rewrite_data_files, "data-pivot-epi", "epi", db_keys)
+        # epi data is built here, rather than in the fixture; ids are not stable so the dataset is
+        # checked directly instead of against a file
+        slug = "data-pivot-epi"
+        build_epi_data(models.Visual.objects.get(slug=slug).assessment)
+        self._test_dp(rewrite_data_files, slug, "epi", db_keys, check_dataset_file=False)
+        assert len(self.dataset) > 0
 
     def test_epimeta(self, rewrite_data_files: bool, db_keys):
         # epi meta-analysis data is built here, rather than in the fixture; ids are not stable so
