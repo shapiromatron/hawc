@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+from model_bakery import baker
 from pandas.io.formats.style import Styler
 from plotly.graph_objs import Figure
 
@@ -9,6 +10,8 @@ from hawc.apps.hawc_admin.methods import assessment
 
 @pytest.mark.django_db
 def test_growth_matrix():
+    # each type of data requires at least one row
+    baker.make("summary.Visual", assessment_id=1, settings={})
     df = assessment.growth_matrix(days=3650)
     assert isinstance(df, Styler)
     assert isinstance(df.data, pd.DataFrame)

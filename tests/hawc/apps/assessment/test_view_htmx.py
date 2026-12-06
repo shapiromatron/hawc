@@ -1,8 +1,10 @@
 import pytest
 from django.urls import reverse
+from model_bakery import baker
 from pytest_django.asserts import assertTemplateUsed
 
 from hawc.apps.assessment import models
+from hawc.apps.summary.constants import StudyType, VisualType
 from hawc.apps.summary.models import Visual
 
 from ..test_utils import get_client
@@ -69,7 +71,15 @@ class TestLabelItem:
         assessment_id = db_keys.assessment_working
         client = get_client("pm", htmx=True)
 
-        visual = Visual.objects.filter(assessment=assessment_id, title="example barchart").first()
+        visual = baker.make(
+            Visual,
+            assessment_id=assessment_id,
+            title="example barchart",
+            slug="example-barchart",
+            visual_type=VisualType.ROB_BARCHART,
+            evidence_type=StudyType.BIOASSAY,
+            settings={},
+        )
 
         label_url = models.LabeledItem.get_label_url(visual, "label")
         label_indicator_url = models.LabeledItem.get_label_url(visual, "label_indicators")

@@ -582,10 +582,6 @@ class PlotlyVisualForm(VisualForm):
             .replace("<extra>", "")
             .replace("</extra>", "")
         )
-        try:
-            json.loads(settings)
-        except ValueError as err:
-            raise forms.ValidationError("Invalid JSON format") from err
         if len(json.loads(settings)) == 0:
             raise forms.ValidationError("Settings cannot be empty")
         validate_html_tags(settings)
