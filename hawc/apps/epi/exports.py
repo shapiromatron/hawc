@@ -491,6 +491,8 @@ class OutcomeDataPivot(FlatFileExporter):
 
             return row["result_group-lower_ci"], row["result_group-upper_ci"]
 
+        if df.empty:
+            return df
         df[["result_group-lower_ci", "result_group-upper_ci"]] = df.apply(
             _calc_cis, axis=1, result_type="expand"
         )

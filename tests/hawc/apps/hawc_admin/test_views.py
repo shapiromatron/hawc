@@ -1,6 +1,10 @@
+from datetime import timedelta
+
 import pytest
 from django.http.response import HttpResponse
 from django.urls import reverse
+from django.utils.timezone import now
+from model_bakery import baker
 from pytest_django.asserts import assertTemplateUsed
 
 from ..test_utils import check_200, get_client
@@ -40,6 +44,9 @@ class TestDashboard:
         assertTemplateUsed(resp, "admin/dashboard.html")
 
     def test_htmx_get(self):
+        # change history is built here, rather than in the fixture
+        for days in range(30):
+            baker.make("reversion.Revision", date_created=now() - timedelta(days=days))
         pm_client = get_client("pm")
         admin_client = get_client("admin")
         actions = [

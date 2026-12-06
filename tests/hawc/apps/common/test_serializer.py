@@ -1,4 +1,5 @@
 import pytest
+from model_bakery import baker
 from pydantic import model_validator
 from rest_framework.exceptions import ValidationError
 
@@ -103,10 +104,9 @@ def test_FlexibleDBLinkedChoiceField(db_keys):
     Tests FlexibleDBLinkedChoiceField with keys, case-insensitive display values, and bad inputs. Tests in single and "many" mode.
     """
     # This will work with other things besides ResultMetric, it just makes a fine test
-    result_metrics = ResultMetric.objects.all()
-    result_metrics_list = list(result_metrics)
-
-    # Make sure we have something to test against; test db has 2 metrics in it as of the writing of this test
+    baker.make("epi.ResultMetric", metric="adjusted odds ratio", abbreviation="adjOR", order=10)
+    baker.make("epi.ResultMetric", metric="other", abbreviation="oth", order=99)
+    result_metrics_list = list(ResultMetric.objects.all())
     assert len(result_metrics_list) >= 2
 
     first_metric = result_metrics_list[0]
@@ -156,7 +156,7 @@ def test_FlexibleDBLinkedChoiceField(db_keys):
     assert serialized_metric["metric"] == first_metric.metric
 
     # Test serialization on the many case
-    serialized_metrics = many_demo.to_representation(result_metrics)
+    serialized_metrics = many_demo.to_representation(ResultMetric.objects.all())
     assert len(serialized_metrics) == len(result_metrics_list)
     assert serialized_metrics[0]["id"] == first_metric.id
     assert serialized_metrics[1]["id"] == second_metric.id

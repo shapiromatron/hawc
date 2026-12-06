@@ -1,6 +1,5 @@
 import django_filters as df
 from django import forms
-from django.db.models import Q
 
 from ..assessment.models import DoseUnits
 from ..common.autocomplete import AutocompleteTextWidget
@@ -169,10 +168,6 @@ class OutcomeFilterSet(BaseFilterSet):
                 {"columns": [{"width": 3}, {"width": 3}, {"width": 3}, {"width": 3}]},
             ]
         }
-
-    def filter_search(self, queryset, name, value):
-        query = Q(name__icontains=value)
-        return queryset.filter(query)
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
