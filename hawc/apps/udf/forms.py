@@ -154,7 +154,9 @@ class ModelBindingForm(forms.ModelForm):
         user = kwargs.pop("user", None)
         prefix = f"model-{kwargs.get('instance').pk if 'instance' in kwargs else 'new'}"
         super().__init__(*args, prefix=prefix, **kwargs)
-        if self.instance.id is None:
+        if self.instance.id:
+            self.assessment = self.instance.assessment
+        else:
             # include assessment for unique_together validation
             self.fields["assessment"].initial = self.assessment
             self.instance.assessment = self.assessment
@@ -194,7 +196,9 @@ class TagBindingForm(forms.ModelForm):
         user = kwargs.pop("user", None)
         prefix = f"tag-{kwargs.get('instance').pk if 'instance' in kwargs else 'new'}"
         super().__init__(*args, prefix=prefix, **kwargs)
-        if self.instance.id is None:
+        if self.instance.id:
+            self.assessment = self.instance.assessment
+        else:
             # include assessment for unique_together validation
             self.fields["assessment"].initial = self.assessment
             self.instance.assessment = self.assessment
