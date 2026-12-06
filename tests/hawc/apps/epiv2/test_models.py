@@ -30,6 +30,17 @@ class TestDesign:
     def test_verbose_name(self):
         assert models.Design._meta.verbose_name == "Study Population"
 
+    def test_defaults(self, epiv2_data):
+        design = baker.make(
+            "epiv2.Design",
+            study=epiv2_data.study,
+            study_design=constants.StudyDesign.CO,
+            source=constants.Source.GP,
+            age_profile=[],
+            participant_n=1,
+        )
+        assert design.sex == constants.Sex.BOTH
+
     def test_cascade_delete(self, epiv2_data):
         epiv2_data.design.delete()
         for model in (
@@ -44,65 +55,53 @@ class TestDesign:
 
 
 @pytest.mark.django_db
-class TestChildren:
-    @pytest.mark.parametrize(
-        ("attr", "text"),
-        [
-            ("chemical", "BPA"),
-            ("exposure", "Exposure 1"),
-            ("exposure_level", "Level 1"),
-            ("outcome", "Systolic"),
-            ("factors", "Set A"),
-        ],
-    )
-    def test_str(self, epiv2_data, attr, text):
-        assert str(getattr(epiv2_data, attr)) == text
+class TestChemical:
+    def test_str(self, epiv2_data):
+        assert str(epiv2_data.chemical) == "BPA"
 
-    @pytest.mark.parametrize(
-        "attr", ["chemical", "exposure", "exposure_level", "outcome", "factors", "data_extraction"]
-    )
-    def test_assessment_and_study(self, epiv2_data, attr):
-        obj = getattr(epiv2_data, attr)
-        assert obj.get_assessment() == epiv2_data.assessment
-        assert obj.get_study() == epiv2_data.study
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.chemical.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.chemical.get_study() == epiv2_data.study
 
-    @pytest.mark.parametrize(
-        ("attr", "field", "expected"),
-        [
-            ("chemical", "name", "BPA (2)"),
-            ("exposure", "name", "Exposure 1 (2)"),
-            ("exposure_level", "name", "Level 1 (2)"),
-            ("outcome", "endpoint", "Systolic (2)"),
-            ("factors", "name", "Set A (2)"),
-        ],
-    )
-    def test_clone(self, epiv2_data, attr, field, expected):
-        original = getattr(epiv2_data, attr)
-        model = type(original)
-        clone = model.objects.get(pk=original.pk).clone()
-        assert clone.pk != original.pk
-        assert getattr(clone, field) == expected
-        assert model.objects.count() == 2
-        assert getattr(model.objects.get(pk=original.pk), field) != expected
+    def test_clone(self, epiv2_data):
+        clone = models.Chemical.objects.get(pk=epiv2_data.chemical.pk).clone()
+        assert clone.pk != epiv2_data.chemical.pk
+        assert clone.name == "BPA (2)"
+        assert models.Chemical.objects.count() == 2
+        assert models.Chemical.objects.get(pk=epiv2_data.chemical.pk).name == "BPA"
 
     def test_clone_twice_increments(self, epiv2_data):
         clone = epiv2_data.chemical.clone()
         clone = models.Chemical.objects.get(pk=clone.pk).clone()
         assert clone.name == "BPA (3)"
 
-    def test_clone_data_extraction(self, epiv2_data):
-        original = epiv2_data.data_extraction
-        clone = models.DataExtraction.objects.get(pk=original.pk).clone()
-        assert clone.pk != original.pk
-        assert clone.exposure_rank == original.exposure_rank + 1 == 2
-        assert models.DataExtraction.objects.count() == 2
 
-    def test_data_extraction_verbose_name(self):
-        assert models.DataExtraction._meta.verbose_name == "Quantitative data extraction"
+@pytest.mark.django_db
+class TestExposure:
+    def test_str(self, epiv2_data):
+        assert str(epiv2_data.exposure) == "Exposure 1"
+
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.exposure.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.exposure.get_study() == epiv2_data.study
+
+    def test_clone(self, epiv2_data):
+        clone = models.Exposure.objects.get(pk=epiv2_data.exposure.pk).clone()
+        assert clone.pk != epiv2_data.exposure.pk
+        assert clone.name == "Exposure 1 (2)"
+        assert models.Exposure.objects.count() == 2
+        assert models.Exposure.objects.get(pk=epiv2_data.exposure.pk).name == "Exposure 1"
 
 
 @pytest.mark.django_db
-class TestExposureLevelHtml:
+class TestExposureLevel:
+    def test_str(self, epiv2_data):
+        assert str(epiv2_data.exposure_level) == "Level 1"
+
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.exposure_level.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.exposure_level.get_study() == epiv2_data.study
+
     @pytest.mark.parametrize(
         ("median", "mean", "units", "expected"),
         [
@@ -118,9 +117,67 @@ class TestExposureLevelHtml:
         level = models.ExposureLevel(name="a", median=median, mean=mean, units=units)
         assert level.exposure_html() == expected
 
+    def test_clone(self, epiv2_data):
+        clone = models.ExposureLevel.objects.get(pk=epiv2_data.exposure_level.pk).clone()
+        assert clone.pk != epiv2_data.exposure_level.pk
+        assert clone.name == "Level 1 (2)"
+        assert models.ExposureLevel.objects.count() == 2
+        assert models.ExposureLevel.objects.get(pk=epiv2_data.exposure_level.pk).name == "Level 1"
+
+    def test_defaults(self, epiv2_data):
+        level = baker.make(
+            "epiv2.ExposureLevel",
+            design=epiv2_data.design,
+            chemical=epiv2_data.chemical,
+            exposure_measurement=epiv2_data.exposure,
+        )
+        assert level.variance_type == constants.VarianceType.NA
+        assert level.ci_type == constants.ConfidenceIntervalType.NA
+
 
 @pytest.mark.django_db
-class TestDataExtractionEstimate:
+class TestOutcome:
+    def test_str(self, epiv2_data):
+        assert str(epiv2_data.outcome) == "Systolic"
+
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.outcome.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.outcome.get_study() == epiv2_data.study
+
+    def test_clone(self, epiv2_data):
+        clone = models.Outcome.objects.get(pk=epiv2_data.outcome.pk).clone()
+        assert clone.pk != epiv2_data.outcome.pk
+        assert clone.endpoint == "Systolic (2)"
+        assert models.Outcome.objects.count() == 2
+        assert models.Outcome.objects.get(pk=epiv2_data.outcome.pk).endpoint == "Systolic"
+
+
+@pytest.mark.django_db
+class TestAdjustmentFactor:
+    def test_str(self, epiv2_data):
+        assert str(epiv2_data.factors) == "Set A"
+
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.factors.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.factors.get_study() == epiv2_data.study
+
+    def test_clone(self, epiv2_data):
+        clone = models.AdjustmentFactor.objects.get(pk=epiv2_data.factors.pk).clone()
+        assert clone.pk != epiv2_data.factors.pk
+        assert clone.name == "Set A (2)"
+        assert models.AdjustmentFactor.objects.count() == 2
+        assert models.AdjustmentFactor.objects.get(pk=epiv2_data.factors.pk).name == "Set A"
+
+
+@pytest.mark.django_db
+class TestDataExtraction:
+    def test_get_assessment_and_study(self, epiv2_data):
+        assert epiv2_data.data_extraction.get_assessment() == epiv2_data.assessment
+        assert epiv2_data.data_extraction.get_study() == epiv2_data.study
+
+    def test_verbose_name(self):
+        assert models.DataExtraction._meta.verbose_name == "Quantitative data extraction"
+
     @pytest.mark.parametrize(
         ("estimate", "lcl", "ucl", "expected"),
         [
@@ -136,33 +193,19 @@ class TestDataExtractionEstimate:
         extraction = models.DataExtraction(effect_estimate=estimate, ci_lcl=lcl, ci_ucl=ucl)
         assert extraction.get_estimate_value() == expected
 
+    def test_clone(self, epiv2_data):
+        original = epiv2_data.data_extraction
+        clone = models.DataExtraction.objects.get(pk=original.pk).clone()
+        assert clone.pk != original.pk
+        assert clone.exposure_rank == original.exposure_rank + 1 == 2
+        assert models.DataExtraction.objects.count() == 2
 
-@pytest.mark.django_db
-class TestDefaults:
     def test_defaults(self, epiv2_data):
-        design = baker.make(
-            "epiv2.Design",
-            study=epiv2_data.study,
-            study_design=constants.StudyDesign.CO,
-            source=constants.Source.GP,
-            age_profile=[],
-            participant_n=1,
-        )
-        assert design.sex == constants.Sex.BOTH
-        outcome = baker.make("epiv2.Outcome", design=design, system="CV")
-        level = baker.make(
-            "epiv2.ExposureLevel",
-            design=design,
-            chemical=epiv2_data.chemical,
-            exposure_measurement=epiv2_data.exposure,
-        )
-        assert level.variance_type == constants.VarianceType.NA
-        assert level.ci_type == constants.ConfidenceIntervalType.NA
         extraction = baker.make(
             "epiv2.DataExtraction",
-            design=design,
-            outcome=outcome,
-            exposure_level=level,
+            design=epiv2_data.design,
+            outcome=epiv2_data.outcome,
+            exposure_level=epiv2_data.exposure_level,
             effect_estimate=1,
         )
         assert extraction.significant == constants.Significant.NR
