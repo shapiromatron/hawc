@@ -431,7 +431,7 @@ class TestRasterizeCss:
 
 @pytest.mark.django_db
 class TestSearch:
-    def test_success(self):
+    def test_success(self, plotly_visual):
         anon = get_client()
         url = reverse("search")
         resp = anon.get(

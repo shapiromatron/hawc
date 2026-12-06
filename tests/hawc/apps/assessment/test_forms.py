@@ -251,7 +251,7 @@ class TestSearchForm:
         form = SearchForm(data={}, user=pm)
         assert "all_internal" in form.fields
 
-    def test_search(self):
+    def test_search(self, plotly_visual):
         pm = get_user("pm")
 
         # check visual

@@ -15,6 +15,7 @@ from hawc.apps.lit.models import Reference, ReferenceFilterTag
 from hawc.apps.myuser.models import HAWCUser
 from hawc.apps.study import constants as studyconstants
 from hawc.apps.study.models import Study
+from hawc.apps.summary.constants import ExportStyle, StudyType, VisualType
 from hawc.apps.summary.models import Visual
 from hawc_client import BaseClient, HawcClient, HawcClientException
 
@@ -28,8 +29,23 @@ def committed_reference_data(django_db_setup, django_db_blocker):
         metric = ResultMetric.objects.create(
             metric="adjusted odds ratio", abbreviation="adjOR", order=10
         )
+        data_pivot = Visual.objects.create(
+            assessment_id=1,
+            title="animal bioassay data pivot endpoint",
+            slug="animal-bioassay-data-pivot-endpoint",
+            visual_type=VisualType.DATA_PIVOT_QUERY,
+            evidence_type=StudyType.BIOASSAY,
+            published=True,
+            settings={},
+            prefilters={
+                "prefilters": {},
+                "export_style": ExportStyle.EXPORT_ENDPOINT,
+                "preferred_units": [],
+            },
+        )
     yield
     with django_db_blocker.unblock():
+        data_pivot.delete()
         country.delete()
         ethnicity.delete()
         metric.delete()

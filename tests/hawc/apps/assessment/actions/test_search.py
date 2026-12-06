@@ -27,7 +27,7 @@ def test_search_studies():
 
 
 @pytest.mark.django_db
-def test_search_visuals():
+def test_search_visuals(plotly_visual):
     qs = search_visuals(query="plotly")
     assert qs.count() == 0
 

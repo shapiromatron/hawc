@@ -1,478 +1,646 @@
-import json
-import re
+from io import BytesIO
 
 import pytest
 from django.urls import reverse
-from django.utils.http import urlencode
-from rest_framework.test import APIClient
+from docx import Document
+from model_bakery import baker
 
-from hawc.apps.assessment.models import Assessment
 from hawc.apps.summary import constants, models
+from hawc.apps.summary.constants import StudyType, VisualType
+from hawc.tools.tables.set.constants import DataSourceChoices
 
-from ..epi.data import build_epi_data
-from ..epimeta.data import build_epimeta_data
-from ..epiv2.data import build_epiv2_data
-from ..invitro.data import build_invitro_data
-from ..test_utils import check_api_json_data, get_client
+JSON = "?format=json"
+
+
+def visual_payload(summary_data, **kw) -> dict:
+    payload = dict(
+        assessment=summary_data.assessment.id,
+        title="New visual",
+        slug="new-visual",
+        visual_type=VisualType.PRISMA,
+        evidence_type=StudyType.OTHER,
+        settings={},
+        prefilters={},
+        caption="",
+        published=True,
+    )
+    payload.update(kw)
+    return payload
+
+
+def table_payload(summary_data, **kw) -> dict:
+    payload = dict(
+        assessment=summary_data.assessment.id,
+        title="New table",
+        slug="new-table",
+        table_type=constants.TableType.GENERIC,
+        content=summary_data.table.content,
+        caption="",
+        published=True,
+    )
+    payload.update(kw)
+    return payload
 
 
 @pytest.mark.django_db
-class TestVisual:
-    """
-    Make sure our API gives expected results for all visual types
-    """
+class TestHeatmapDatasets:
+    def url(self, summary_data):
+        return reverse(
+            "summary:api:assessment-heatmap-datasets", args=(summary_data.assessment.id,)
+        )
 
-    def _test_visual_crud_api(self, data, rewrite_data_files: bool, slug: str):
-        user_anon = get_client(api=True)
-        user_reviewer = get_client("reviewer", api=True)
-        user_team = get_client("team", api=True)
-
-        # read visual
-        url = models.Visual.objects.get(slug=slug).get_api_detail()
-        response = user_anon.get(url)
-        assert response.status_code == 200
-
-        resp_data = response.json()
-        data_str = json.dumps(resp_data, indent=2, sort_keys=True)
-        data_str = re.sub(r"obj_ct=\d+", "obj_ct=9999", data_str)
-
-        key = f"api-visual-{slug}.json"
-        check_api_json_data(json.loads(data_str), key, rewrite_data_files)
-
-        # create visual
-        url = reverse("summary:api:visual-list")
-        for user in [user_anon, user_reviewer]:
-            response = user.post(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.post(url, data, format="json")
-        assert response.status_code == 201
-        assert response.json()["title"] == data["title"]
-
-        visual_id = response.json()["id"]
-        url = reverse("summary:api:visual-detail", args=(visual_id,))
-
-        # update visual
-        data["title"] = "updated-title"
-        for user in [user_anon, user_reviewer]:
-            response = user.patch(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.patch(url, data, format="json")
-        assert response.status_code == 200
-        assert response.json()["title"] == "updated-title"
-
-        # delete visual
-        for user in [user_anon, user_reviewer]:
-            response = user.delete(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.delete(url, data, format="json")
-        assert response.status_code == 204
-
-    def test_bioassay_aggregation(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "bioassay-aggregation-2",
-            "slug": "bioassay-aggregation-2",
-            "visual_type": 0,
-            "evidence_type": 0,
-            "settings": {},
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>caption</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "bioassay-aggregation")
-
-    def test_rob_heatmap(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "rob-heatmap-2",
-            "slug": "rob-heatmap-2",
-            "visual_type": 2,
-            "evidence_type": 0,
-            "settings": json.loads(
-                '{"title":"","xAxisLabel":"","yAxisLabel":"","padding_top":20,"cell_size":40,"padding_right":300,"padding_bottom":35,"padding_left":20,"x_field":"study","study_label_field":"short_citation","included_metrics":[14,15],"excluded_score_ids":[],"show_legend":true,"show_na_legend":true,"show_nr_legend":true,"legend_x":231,"legend_y":30,"sort_order":"short_citation"}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>caption</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "rob-heatmap")
-
-    def test_crossview(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "crossview-2",
-            "slug": "crossview-2",
-            "visual_type": 1,
-            "evidence_type": 0,
-            "settings": json.loads(
-                '{"title":"Title","xAxisLabel":"Dose (<add units>)","yAxisLabel":"% change from control (continuous), % incidence (dichotomous)","width":1100,"height":600,"inner_width":940,"inner_height":520,"padding_left":75,"padding_top":45,"dose_isLog":true,"dose_range":"","response_range":"","title_x":0,"title_y":0,"xlabel_x":0,"xlabel_y":0,"ylabel_x":0,"ylabel_y":0,"filters":[{"name":"study","headerName":"Study","allValues":true,"values":null,"columns":1,"x":null,"y":null}],"reflines_dose":[{"value":null,"title":"","style":"base"}],"refranges_dose":[{"lower":null,"upper":null,"title":"","style":"base"}],"reflines_response":[{"value":null,"title":"","style":"base"}],"refranges_response":[{"lower":null,"upper":null,"title":"","style":"base"}],"labels":[{"caption":"","style":"base","max_width":null,"x":null,"y":null}],"colorBase":"#cccccc","colorHover":"#ff4040","colorSelected":"#6495ed","colorFilters":[],"colorFilterLegend":true,"colorFilterLegendLabel":"Color filters","colorFilterLegendX":0,"colorFilterLegendY":0,"endpointFilters":[],"endpointFilterLogic":"and"}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {"animal_group__experiment__study__published": True},
-            "caption": "<p>example</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "crossview")
-
-    def test_barchart(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "barchart-2",
-            "slug": "barchart-2",
-            "visual_type": 3,
-            "evidence_type": 0,
-            "settings": json.loads(
-                '{"title":"Title","xAxisLabel":"Percent of studies","yAxisLabel":"","plot_width":400,"row_height":30,"padding_top":40,"padding_right":300,"padding_bottom":40,"padding_left":70,"show_values":true,"included_metrics":[14,15],"show_legend":true,"show_na_legend":true,"legend_x":574,"legend_y":10,"sort_order":"short_citation"}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>caption</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "rob-barchart")
-
-    def test_tagtree(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "tagtree-2",
-            "slug": "tagtree-2",
-            "visual_type": 4,
-            "evidence_type": 3,
-            "settings": json.loads(
-                '{"root_node": 11, "required_tags": [], "pruned_tags": [], "hide_empty_tag_nodes": false, "height": 500, "width": 1280, "show_legend": true, "show_counts": true}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>caption</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "tagtree")
-
-    def test_embedded_tableau(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "embedded-tableau-2",
-            "slug": "embedded-tableau-2",
-            "visual_type": 5,
-            "evidence_type": 3,
-            "settings": json.loads(
-                '{"external_url": "https://public.tableau.com/views/Iris_15675445278420/Iris-Actual", "external_url_hostname": "https://public.tableau.com", "external_url_path": "/views/Iris_15675445278420/Iris-Actual", "external_url_query_args": [":showVizHome=no", ":embed=y"], "filters": []}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>iris (flowers)</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "embedded-tableau")
-
-    def test_exploratory_heatmap(self, rewrite_data_files: bool, db_keys):
-        data = {
-            "title": "exploratory-heatmap-2",
-            "slug": "exploratory-heatmap-2",
-            "visual_type": 6,
-            "evidence_type": 3,
-            "settings": json.loads(
-                '{"cell_height": 50, "cell_width": 50, "color_range": ["#ffffff", "#cc4700"], "compress_x": true, "compress_y": true, "data_url": "/ani/api/assessment/2/endpoint-heatmap/", "hawc_interactivity": true, "filter_widgets": [{"column": "species", "delimiter": "", "on_click_event": "---", "header": ""}, {"column": "strain", "delimiter": "", "on_click_event": "---", "header": ""}], "padding": {"top": 30, "left": 30, "bottom": 30, "right": 30}, "show_axis_border": true, "show_grid": true, "show_counts": 1, "show_tooltip": true, "show_totals": true, "show_null": true, "autosize_cells": true, "autorotate_tick_labels": true, "table_fields": [{"column": "study citation", "delimiter": "", "on_click_event": "study", "header": ""}, {"column": "experiment name", "delimiter": "", "on_click_event": "experiment", "header": ""}, {"column": "animal group name", "delimiter": "", "on_click_event": "animal_group", "header": ""}, {"column": "endpoint name", "delimiter": "", "on_click_event": "endpoint_complete", "header": ""}, {"column": "---", "delimiter": "", "on_click_event": "---", "header": ""}], "title": {"text": "", "x": 0, "y": 0, "rotate": 0}, "x_fields": [{"column": "system", "wrap_text": 0, "delimiter": ""}], "x_label": {"text": "", "x": 0, "y": 0, "rotate": 0}, "x_tick_rotate": 0, "y_fields": [{"column": "study citation", "wrap_text": 0, "delimiter": ""}], "y_label": {"text": "", "x": 0, "y": 0, "rotate": 0}, "y_tick_rotate": -90, "x_axis_bottom": false, "filters": [], "filtersLogic": "and"}'
-            ),
-            "assessment": db_keys.assessment_working,
-            "prefilters": {},
-            "caption": "<p>caption</p>",
-            "published": True,
-            "endpoints": [],
-            "studies": [],
-        }
-        self._test_visual_crud_api(data, rewrite_data_files, "exploratory-heatmap")
-
-    def test_api_json_data(self, rewrite_data_files: bool, db_keys):
-        slug = "prisma-visual"
-        visual = models.Visual.objects.get(slug=slug)
-        url = reverse("summary:api:visual-json-data", args=(visual.id,))
-
-        # anon can get from public assessment
-        anon_client = get_client(api=True)
-        resp = anon_client.get(url)
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_success(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(self.url(summary_data))
         assert resp.status_code == 200
-        resp_data = resp.json()
-        key = f"api-summary-visual-json-data-{slug}.json"
-        check_api_json_data(resp_data, key, rewrite_data_files)
+        expected = models.Visual.get_heatmap_datasets(summary_data.assessment).model_dump()
+        assert resp.json() == expected
+        assert resp.json()["datasets"][0]["type"] == "Literature"
 
-        # can't get if private
-        visual.published = False
-        visual.save()
-        assert anon_client.get(url).status_code == 404
-
-        team_client = get_client(role="team", api=True)
-        assert team_client.get(url).status_code == 200
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(self.url(summary_data)).status_code == 403
 
 
 @pytest.mark.django_db
-class TestVisualDataPivot:
-    def _test_dp(
-        self,
-        rewrite_data_files: bool,
-        slug: str,
-        fn_key: str,
-        db_keys,
-        check_dataset_file: bool = True,
-    ):
-        user_anon = get_client(api=True)
-        user_reviewer = get_client("reviewer", api=True)
-        user_team = get_client("team", api=True)
+class TestAssessmentJsonData:
+    def url(self, summary_data):
+        return reverse("summary:api:assessment-json-data", args=(summary_data.assessment.id,))
 
-        dp = models.Visual.objects.get(slug=slug)
-
-        # check api detail
-        url = dp.get_api_detail()
-        response = user_anon.get(url)
-        assert response.status_code == 200
-
-        data = response.json()
-        key = f"api-dp-{fn_key}.json"
-        check_api_json_data(data, key, rewrite_data_files)
-
-        # check api data
-        url = dp.get_data_url() + "?format=json"
-        response = user_anon.get(url)
-        assert response.status_code == 200
-
-        dataset = response.json()
-        if check_dataset_file:
-            key = f"api-dp-data-{fn_key}.json"
-            check_api_json_data(dataset, key, rewrite_data_files)
-        self.dataset = dataset
-
-        # check api create
-        data["title"] = data["title"] + "-2"
-        data["slug"] = data["slug"] + "-2"
-        data["visual_type"] = constants.VisualType.DATA_PIVOT_QUERY
-        data["assessment"] = db_keys.assessment_working
-        url = reverse("summary:api:visual-list")
-        for user in [user_anon, user_reviewer]:
-            response = user.post(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.post(url, data, format="json")
-        assert response.status_code == 201
-        assert response.json()["title"] == data["title"]
-
-        dpq_id = response.json()["id"]
-        url = reverse("summary:api:visual-detail", args=(dpq_id,))
-
-        # update data pivot
-        data["title"] = "updated-title"
-        for user in [user_anon, user_reviewer]:
-            response = user.patch(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.patch(url, data, format="json")
-        assert response.status_code == 200
-        assert response.json()["title"] == "updated-title"
-
-        # delete data pivot
-        for user in [user_anon, user_reviewer]:
-            response = user.delete(url, data, format="json")
-            assert response.status_code == 403
-        response = user_team.delete(url, data, format="json")
-        assert response.status_code == 204
-
-    def test_bioassay_endpoint(self, rewrite_data_files: bool, db_keys):
-        self._test_dp(
-            rewrite_data_files,
-            "animal-bioassay-data-pivot-endpoint",
-            "animal-bioassay-endpoint",
-            db_keys,
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_success(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.post(
+            self.url(summary_data), {"visual_type": VisualType.PRISMA}, format="json"
         )
-
-    def test_bioassay_endpoint_group(self, rewrite_data_files: bool, db_keys):
-        self._test_dp(
-            rewrite_data_files,
-            "animal-bioassay-data-pivot-endpoint",
-            "animal-bioassay-endpoint",
-            db_keys,
-        )
-
-    def test_epi(self, rewrite_data_files: bool, db_keys):
-        # epi data is built here, rather than in the fixture; ids are not stable so the dataset is
-        # checked directly instead of against a file
-        slug = "data-pivot-epi"
-        build_epi_data(models.Visual.objects.get(slug=slug).assessment)
-        self._test_dp(rewrite_data_files, slug, "epi", db_keys, check_dataset_file=False)
-        assert len(self.dataset) > 0
-
-    def test_epimeta(self, rewrite_data_files: bool, db_keys):
-        # epi meta-analysis data is built here, rather than in the fixture; ids are not stable so
-        # the dataset is checked directly instead of against a file
-        slug = "data-pivot-epimeta"
-        build_epimeta_data(models.Visual.objects.get(slug=slug).assessment)
-        self._test_dp(rewrite_data_files, slug, "epimeta", db_keys, check_dataset_file=False)
-        assert [row["meta result label"] for row in self.dataset] == ["Result 1"]
-
-    def test_invitro_endpoint(self, rewrite_data_files: bool, db_keys):
-        # in vitro data is built here, rather than in the fixture; ids are not stable so the
-        # dataset is checked directly instead of against a file
-        slug = "data-pivot-invitro-endpoint"
-        build_invitro_data(models.Visual.objects.get(slug=slug).assessment)
-        self._test_dp(
-            rewrite_data_files, slug, "invitro-endpoint", db_keys, check_dataset_file=False
-        )
-        assert [row["IVEndpoint name"] for row in self.dataset] == ["Endpoint 1"]
-
-    def test_invitro_endpoint_group(self, rewrite_data_files: bool, db_keys):
-        slug = "data-pivot-invitro-endpoint-group"
-        build_invitro_data(models.Visual.objects.get(slug=slug).assessment)
-        self._test_dp(
-            rewrite_data_files, slug, "invitro-endpoint-group", db_keys, check_dataset_file=False
-        )
-        assert [row["dose"] for row in self.dataset] == [0.0, 10.0, 100.0]
-
-
-@pytest.mark.django_db
-class TestSummaryAssessmentViewSet:
-    def test_heatmap_datasets(self, db_keys, rewrite_data_files):
-        # epidemiology datasets are only included if the assessment has epidemiology data
-        build_epiv2_data(assessment=Assessment.objects.get(id=db_keys.assessment_working))
-
-        rev_client = APIClient()
-        assert rev_client.login(username="reviewer@hawcproject.org", password="pw") is True
-        anon_client = APIClient()
-
-        url = reverse("summary:api:assessment-heatmap-datasets", args=(db_keys.assessment_working,))
-
-        assert anon_client.get(url).status_code == 403
-
-        resp = rev_client.get(url)
         assert resp.status_code == 200
         data = resp.json()
-        key = f"api-summary-heatmap-datasets-{db_keys.assessment_working}.json"
-        check_api_json_data(data, key, rewrite_data_files)
+        assert data["references"] == [summary_data.study.id, summary_data.reference.id]
+        assert {"reference_tag_pairs", "searches", "tags", "reference_detail_url"} <= set(data)
 
-    def test_json_data_permissions(self, db_keys):
-        anon_client = get_client(api=True)
-        rev_client = get_client("reviewer", api=True)
-        team_client = get_client("team", api=True)
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        resp = client.post(
+            self.url(summary_data), {"visual_type": VisualType.PRISMA}, format="json"
+        )
+        assert resp.status_code == 403
+        assert client.get(self.url(summary_data)).status_code in (403, 405)
 
-        url = reverse("summary:api:assessment-json-data", args=(db_keys.assessment_working,))
-        payload = {"visual_type": 9}
-
-        assert anon_client.post(url, payload, format="json").status_code == 403
-        assert rev_client.post(url, payload, format="json").status_code == 403
-        resp = team_client.post(url, payload, format="json")
+    def test_other_visual_types(self, summary_data, summary_roles, make_client):
+        # types which don't require data return an empty response
+        client = make_client(summary_roles.team, api=True)
+        resp = client.post(
+            self.url(summary_data), {"visual_type": VisualType.PLOTLY}, format="json"
+        )
         assert resp.status_code == 200
+        assert resp.json() == {}
 
-    def test_json_data_bad_data(self, db_keys):
-        team_client = get_client("team", api=True)
-        url = reverse("summary:api:assessment-json-data", args=(db_keys.assessment_working,))
-        for bad_payload in [{}, {"visual_type": "TEST"}, {"visual_type": {}}]:
-            resp = team_client.post(url, bad_payload, format="json")
-            assert resp.status_code == 400
+    @pytest.mark.parametrize("value", [None, "nope", 99, -1])
+    def test_invalid_visual_type(self, summary_data, summary_roles, value, make_client):
+        client = make_client(summary_roles.team, api=True)
+        data = {} if value is None else {"visual_type": value}
+        assert client.post(self.url(summary_data), data, format="json").status_code == 400
 
-    def test_json_data_prisma(self, db_keys):
-        team_client = get_client("team", api=True)
-        url = reverse("summary:api:assessment-json-data", args=(db_keys.assessment_working,))
+    def test_crossview(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        data = {
+            "visual_type": VisualType.BIOASSAY_CROSSVIEW,
+            "dose_units": summary_data.bioassay.dose_units.id,
+            "settings": '{"a": 1}',
+            "prefilters-published_only": "on",
+        }
+        resp = client.post(self.url(summary_data), data)
+        assert resp.status_code == 200, resp.content
+        payload = resp.json()
+        assert payload["title"] == "zzz-zzz"
+        assert payload["slug"] == "zzz-zzz"
+        assert payload["visual_type"] == "animal bioassay endpoint crossview"
+        assert {e["id"] for e in payload["endpoints"]} == {
+            e.id for e in summary_data.bioassay.animal_group.endpoints.all()
+        }
+        # data are not saved
+        assert not models.Visual.objects.filter(slug="zzz-zzz").exists()
 
-        payload = {"visual_type": 9}
-        resp = team_client.post(url, payload, format="json")
-        assert resp.status_code == 200
-        assert len(resp.json()) > 0
+    def test_crossview_invalid(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        resp = client.post(self.url(summary_data), {"visual_type": VisualType.BIOASSAY_CROSSVIEW})
+        assert resp.status_code == 400
+        assert "dose_units" in resp.json()
 
-    def test_json_data_crossview(self, db_keys):
-        team_client = get_client("team", api=True)
-        url = reverse("summary:api:assessment-json-data", args=(db_keys.assessment_working,))
+    @pytest.mark.parametrize("visual_type", [VisualType.ROB_HEATMAP, VisualType.ROB_BARCHART])
+    def test_rob(self, summary_data, summary_roles, visual_type, make_client):
+        client = make_client(summary_roles.team, api=True)
+        data = {
+            "visual_type": visual_type,
+            "evidence_type": StudyType.BIOASSAY,
+            "settings": '{"included_metrics": []}',
+            "prefilters-published_only": "on",
+        }
+        resp = client.post(self.url(summary_data), data)
+        assert resp.status_code == 200, resp.content
+        payload = resp.json()
+        assert payload["rob_settings"]["assessment_id"] == summary_data.assessment.id
+        assert [s["id"] for s in payload["studies"]] == [summary_data.study.id]
 
-        payload = {"visual_type": 1, "data": {}}
-        resp = team_client.post(url, payload, format="json")
+    def test_rob_invalid(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        data = {"visual_type": VisualType.ROB_HEATMAP, "evidence_type": StudyType.BIOASSAY}
+        resp = client.post(self.url(summary_data), data)
+        assert resp.status_code == 400
+        assert "settings" in resp.json()
+
+    @pytest.mark.parametrize("evidence_type", [None, "nope", 99])
+    def test_rob_invalid_evidence_type(
+        self, summary_data, summary_roles, evidence_type, make_client
+    ):
+        client = make_client(summary_roles.team, api=True)
+        data = {"visual_type": VisualType.ROB_HEATMAP}
+        if evidence_type is not None:
+            data["evidence_type"] = evidence_type
+        assert client.post(self.url(summary_data), data).status_code == 400
+
+
+@pytest.mark.django_db
+class TestVisualViewSetList:
+    def url(self, summary_data):
+        return reverse("summary:api:visual-list") + f"?assessment_id={summary_data.assessment.id}"
+
+    @pytest.fixture
+    def visuals(self, summary_data, make_visual):
+        return (
+            make_visual(VisualType.PRISMA),
+            make_visual(VisualType.PLOTLY, published=False),
+        )
+
+    def test_list_by_role(self, summary_data, summary_roles, visuals, make_client):
+        published, unpublished = visuals
+
+        # all members see everything
+        for role in ("admin", "pm", "team", "reviewer"):
+            resp = make_client(getattr(summary_roles, role), api=True).get(self.url(summary_data))
+            assert resp.status_code == 200
+            assert {v["id"] for v in resp.json()} == {published.id, unpublished.id}
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_list_denied(self, summary_data, summary_roles, visuals, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(self.url(summary_data)).status_code == 403
+
+    def test_list_public(self, summary_data, summary_roles, visuals, make_client):
+        # non-members can see published visuals in public assessments
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        for user in (None, summary_roles.other):
+            resp = make_client(user, api=True).get(self.url(summary_data))
+            assert resp.status_code == 200
+            assert [v["id"] for v in resp.json()] == [visuals[0].id]
+
+    def test_list_content(self, summary_data, summary_roles, visuals, make_client):
+        resp = make_client(summary_roles.pm, api=True).get(self.url(summary_data))
+        row = next(v for v in resp.json() if v["id"] == visuals[0].id)
+        assert row["url"] == visuals[0].get_absolute_url()
+        assert row["data_url"] == visuals[0].get_data_url()
+        assert row["visual_type"] == "PRISMA"
+        assert "endpoints" not in row
+
+    def test_list_other_assessment(self, summary_data, summary_roles, visuals, make_client):
+        other = baker.make("assessment.Assessment")
+        baker.make("summary.Visual", assessment=other, settings={})
+        resp = make_client(summary_roles.admin, api=True).get(self.url(summary_data))
+        assert len(resp.json()) == 2
+
+    def test_list_requires_assessment(self, summary_roles, make_client):
+        resp = make_client(summary_roles.admin, api=True).get(reverse("summary:api:visual-list"))
         assert resp.status_code == 400
 
-        payload = {"visual_type": 1, "dose_units": 1, "settings": {"hello": "world"}}
-        resp = team_client.post(url, payload, format="json")
+
+@pytest.mark.django_db
+class TestVisualViewSetRetrieve:
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_published(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(visual.get_api_detail())
+        assert resp.status_code == 200
+        assert resp.json()["id"] == visual.id
+        assert resp.json()["visual_type"] == "PRISMA"
+        assert resp.json()["url_update"] == visual.get_update_url()
+
+    def test_unpublished(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.PRISMA, published=False)
+        for role in ("admin", "pm", "team", "reviewer"):
+            client = make_client(getattr(summary_roles, role), api=True)
+            assert client.get(visual.get_api_detail()).status_code == 200
+
+        # non-members cannot see unpublished visuals in public assessments
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        for user in (None, summary_roles.other):
+            assert make_client(user, api=True).get(visual.get_api_detail()).status_code == 404
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_denied(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(visual.get_api_detail()).status_code == 403
+
+
+@pytest.mark.django_db
+class TestVisualViewSetEdit:
+    @property
+    def list_url(self):
+        return reverse("summary:api:visual-list")
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_create(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.post(
+            self.list_url, visual_payload(summary_data, slug=f"by-{role}"), format="json"
+        )
+        assert resp.status_code == 201, resp.content
+        visual = models.Visual.objects.get(id=resp.json()["id"])
+        assert visual.assessment == summary_data.assessment
+        assert visual.slug == f"by-{role}"
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_create_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        n = models.Visual.objects.count()
+        resp = client.post(self.list_url, visual_payload(summary_data), format="json")
+        assert resp.status_code == 403
+        assert models.Visual.objects.count() == n
+
+    def test_create_other_assessment_denied(self, summary_data, summary_roles, make_client):
+        # a team member of one assessment cannot create visuals in another
+        other = baker.make("assessment.Assessment")
+        client = make_client(summary_roles.team, api=True)
+        resp = client.post(
+            self.list_url, visual_payload(summary_data, assessment=other.id), format="json"
+        )
+        assert resp.status_code == 403
+
+    def test_create_invalid_evidence_type(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        payload = visual_payload(summary_data, evidence_type=StudyType.ECO)
+        resp = client.post(self.list_url, payload, format="json")
+        assert resp.status_code == 400
+        assert "evidence_type" in resp.json()
+
+    def test_create_duplicate_slug(self, summary_data, summary_roles, make_visual, make_client):
+        make_visual(VisualType.PRISMA, slug="new-visual")
+        client = make_client(summary_roles.team, api=True)
+        resp = client.post(self.list_url, visual_payload(summary_data), format="json")
+        assert resp.status_code == 400
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_update(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        payload = visual_payload(summary_data, title=f"by {role}", slug=visual.slug)
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.patch(visual.get_api_detail(), payload, format="json")
+        assert resp.status_code == 200, resp.content
+        visual.refresh_from_db()
+        assert visual.title == f"by {role}"
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_update_denied(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        payload = visual_payload(summary_data, title="nope", slug=visual.slug)
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.patch(visual.get_api_detail(), payload, format="json").status_code == 403
+        visual.refresh_from_db()
+        assert visual.title == "prisma"
+
+    def test_put_not_allowed(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(summary_roles.team, api=True)
+        resp = client.put(visual.get_api_detail(), visual_payload(summary_data), format="json")
+        assert resp.status_code == 405
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_delete(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role), api=True)
+        assert client.delete(visual.get_api_detail()).status_code == 204
+        assert not models.Visual.objects.filter(id=visual.id).exists()
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_delete_denied(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.delete(visual.get_api_detail()).status_code == 403
+        assert models.Visual.objects.filter(id=visual.id).exists()
+
+
+@pytest.mark.django_db
+class TestVisualViewSetData:
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_rob(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.ROB_HEATMAP)
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(visual.get_data_url() + JSON)
+        assert resp.status_code == 200
+        (row,) = resp.json()
+        assert row["rob-score_id"] == summary_data.score.id
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_denied(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.ROB_HEATMAP)
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(visual.get_data_url() + JSON).status_code == 403
+
+    def test_unpublished(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.ROB_HEATMAP, published=False)
+        url = visual.get_data_url() + JSON
+        for role in ("team", "reviewer"):
+            assert make_client(getattr(summary_roles, role), api=True).get(url).status_code == 200
+
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        assert make_client(summary_roles.other, api=True).get(url).status_code == 404
+
+    def test_data_pivot_file(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.DATA_PIVOT_FILE)
+        resp = make_client(summary_roles.team, api=True).get(visual.get_data_url() + JSON)
+        assert resp.status_code == 200
+        assert resp.json() == [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+
+    def test_data_pivot_query(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.DATA_PIVOT_QUERY)
+        resp = make_client(summary_roles.team, api=True).get(visual.get_data_url() + JSON)
         assert resp.status_code == 200
         assert len(resp.json()) > 0
 
-    def test_json_data_rob(self, db_keys):
-        team_client = get_client("team", api=True)
-        url = reverse("summary:api:assessment-json-data", args=(db_keys.assessment_working,))
-
-        payload = {"visual_type": 2, "evidence_type": 0, "settings": {"hello": "world"}}
-        resp = team_client.post(url, payload, format="json")
+    @pytest.mark.parametrize("format", ["tsv", "xlsx"])
+    def test_formats(self, summary_data, summary_roles, make_visual, format, make_client):
+        visual = make_visual(VisualType.DATA_PIVOT_FILE)
+        resp = make_client(summary_roles.team, api=True).get(
+            visual.get_data_url() + f"?format={format}"
+        )
         assert resp.status_code == 200
-        assert len(resp.json()) > 0
+
+    def test_unsupported(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        resp = make_client(summary_roles.team, api=True).get(visual.get_data_url() + JSON)
+        assert resp.status_code == 400
+        assert resp.json() == {"error": "Data export not available for this visual type."}
+
+
+@pytest.mark.django_db
+class TestVisualViewSetJsonData:
+    def url(self, visual):
+        return reverse("summary:api:visual-json-data", args=(visual.id,))
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_prisma(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(self.url(visual))
+        assert resp.status_code == 200
+        assert resp.json()["references"] == [summary_data.study.id, summary_data.reference.id]
+
+    def test_other_types(self, summary_data, summary_roles, make_visual, make_client):
+        visual = make_visual(VisualType.PLOTLY)
+        resp = make_client(summary_roles.team, api=True).get(self.url(visual))
+        assert resp.status_code == 200
+        assert resp.json() == {}
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_denied(self, summary_data, summary_roles, make_visual, role, make_client):
+        visual = make_visual(VisualType.PRISMA)
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(self.url(visual)).status_code == 403
 
 
 @pytest.mark.django_db
 class TestSummaryTableViewSet:
-    def _test_data_file(self, rewrite_data_files: bool, fn_key: str, data):
-        data_str = json.dumps(data, indent=2, sort_keys=True)
-        data_str = re.sub(r'"content_type_id": \d+', '"content_type_id": 9999', data_str)
-        key = f"api-summary-table-{fn_key}-data.json"
-        check_api_json_data(json.loads(data_str), key, rewrite_data_files)
+    @property
+    def list_url(self):
+        return reverse("summary:api:summary-table-list")
 
-    def test_data(self, rewrite_data_files: bool):
-        data = {"assessment_id": 1, "table_type": 2, "data_source": "ani", "published_only": False}
-        missing_data = {"assessment_id": 1, "table_type": 2, "published_only": False}
-        invalid_data = {
-            "assessment_id": 1,
-            "table_type": 2,
-            "data_source": "not a data source",
-            "published_only": False,
+    @pytest.fixture
+    def unpublished(self, summary_data):
+        return baker.make(
+            "summary.SummaryTable",
+            assessment=summary_data.assessment,
+            title="Unpublished",
+            slug="unpublished",
+            content=summary_data.table.content,
+            published=False,
+        )
+
+    def query(self, summary_data):
+        return f"?assessment_id={summary_data.assessment.id}"
+
+    def test_list_by_role(self, summary_data, summary_roles, unpublished, make_client):
+        url = self.list_url + self.query(summary_data)
+        for role in ("admin", "pm", "team", "reviewer"):
+            resp = make_client(getattr(summary_roles, role), api=True).get(url)
+            assert resp.status_code == 200
+            ids = {t["id"] for t in resp.json()["results"]}
+            assert ids == {summary_data.table.id, unpublished.id}
+
+    def test_list_public(self, summary_data, summary_roles, unpublished, make_client):
+        # non-members can only see published tables in public assessments
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        url = self.list_url + self.query(summary_data)
+        for user in (None, summary_roles.other):
+            resp = make_client(user, api=True).get(url)
+            assert [t["id"] for t in resp.json()["results"]] == [summary_data.table.id]
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_list_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(self.list_url + self.query(summary_data)).status_code == 403
+
+    def test_retrieve(self, summary_data, summary_roles, unpublished, make_client):
+        table = summary_data.table
+        resp = make_client(summary_roles.reviewer, api=True).get(table.get_api_url())
+        assert resp.status_code == 200
+        assert resp.json()["id"] == table.id
+        assert resp.json()["url"] == table.get_absolute_url()
+
+        for role in ("reviewer", "team"):
+            client = make_client(getattr(summary_roles, role), api=True)
+            assert client.get(unpublished.get_api_url()).status_code == 200
+
+        # non-members cannot see unpublished tables in public assessments
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        client = make_client(summary_roles.other, api=True)
+        assert client.get(table.get_api_url()).status_code == 200
+        assert client.get(unpublished.get_api_url()).status_code == 404
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_retrieve_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(summary_data.table.get_api_url()).status_code == 403
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_create(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role), api=True)
+        payload = table_payload(summary_data, title=f"by {role}", slug=f"by-{role}")
+        resp = client.post(self.list_url, payload, format="json")
+        assert resp.status_code == 201, resp.content
+        assert models.SummaryTable.objects.get(id=resp.json()["id"]).title == f"by {role}"
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_create_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        n = models.SummaryTable.objects.count()
+        resp = client.post(self.list_url, table_payload(summary_data), format="json")
+        assert resp.status_code == 403
+        assert models.SummaryTable.objects.count() == n
+
+    def test_create_invalid_content(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        payload = table_payload(summary_data, content={"rows": "invalid"})
+        resp = client.post(self.list_url, payload, format="json")
+        assert resp.status_code == 400
+        assert "content" in resp.json()
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_update(self, summary_data, summary_roles, role, make_client):
+        table = summary_data.table
+        client = make_client(getattr(summary_roles, role), api=True)
+        payload = table_payload(summary_data, title="Table 1", slug="table-1", caption=f"by {role}")
+        resp = client.patch(table.get_api_url(), payload, format="json")
+        assert resp.status_code == 200, resp.content
+        table.refresh_from_db()
+        assert table.caption == f"by {role}"
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_update_denied(self, summary_data, summary_roles, role, make_client):
+        table = summary_data.table
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        resp = client.patch(table.get_api_url(), {"caption": "nope"}, format="json")
+        assert resp.status_code == 403
+        table.refresh_from_db()
+        assert table.caption == ""
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_delete(self, summary_data, summary_roles, role, make_client):
+        table = summary_data.table
+        client = make_client(getattr(summary_roles, role), api=True)
+        assert client.delete(table.get_api_url()).status_code == 204
+        assert not models.SummaryTable.objects.filter(id=table.id).exists()
+
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_delete_denied(self, summary_data, summary_roles, role, make_client):
+        table = summary_data.table
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.delete(table.get_api_url()).status_code == 403
+        assert models.SummaryTable.objects.filter(id=table.id).exists()
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_docx(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(summary_data.table.get_api_word_url())
+        assert resp.status_code == 200
+        assert "wordprocessingml.document" in resp["Content-Type"]
+        document = Document(BytesIO(resp.content))
+        assert document.paragraphs[0].text == "Table 1"
+
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_docx_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(summary_data.table.get_api_word_url()).status_code == 403
+
+    def test_docx_unpublished(self, summary_data, summary_roles, unpublished, make_client):
+        url = unpublished.get_api_word_url()
+        for role in ("team", "reviewer"):
+            assert make_client(getattr(summary_roles, role), api=True).get(url).status_code == 200
+
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        assert make_client(summary_roles.other, api=True).get(url).status_code == 404
+
+
+@pytest.mark.django_db
+class TestSummaryTableData:
+    @property
+    def url(self):
+        return reverse("summary:api:summary-table-data")
+
+    def query(self, summary_data, **kw):
+        params = dict(
+            assessment_id=summary_data.assessment.id,
+            table_type=constants.TableType.STUDY_EVALUATION,
+            data_source=DataSourceChoices.Study.value,
+            published_only="true",
+        )
+        params.update(kw)
+        return "&".join(f"{k}={v}" for k, v in params.items())
+
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_study(self, materialized_views, summary_data, summary_roles, role, make_client):
+        materialized_views()
+        client = make_client(getattr(summary_roles, role), api=True)
+        resp = client.get(self.url + "?" + self.query(summary_data))
+        assert resp.status_code == 200, resp.content
+        data = resp.json()
+        assert [row["study_id"] for row in data["data"]] == [summary_data.study.id]
+        assert [row["score_id"] for row in data["rob"]] == [summary_data.score.id]
+
+    def test_animal(self, materialized_views, summary_data, summary_roles, make_client):
+        materialized_views()
+        client = make_client(summary_roles.team, api=True)
+        query = self.query(summary_data, data_source=DataSourceChoices.Animal.value)
+        resp = client.get(self.url + "?" + query)
+        assert resp.status_code == 200, resp.content
+        assert {row["type"] for row in resp.json()["data"]} == {
+            "study",
+            "experiment",
+            "animal_group",
         }
 
-        base_url = reverse("summary:api:summary-table-data")
+    def test_unpublished(self, materialized_views, summary_data, summary_roles, make_client):
+        materialized_views()
+        baker.make(
+            "study.Study", assessment=summary_data.assessment, bioassay=True, published=False
+        )
+        query = self.query(summary_data, published_only="false")
 
-        anon_client = APIClient()
-        rev_client = APIClient()
-        assert rev_client.login(username="reviewer@hawcproject.org", password="pw") is True
-
-        # valid request for authorized user and correct query params
-        url = f"{base_url}?{urlencode(data)}"
-        resp = rev_client.get(url)
+        # only reviewers or higher can request unpublished data
+        resp = make_client(summary_roles.team, api=True).get(self.url + "?" + query)
         assert resp.status_code == 200
-        self._test_data_file(rewrite_data_files, "set", resp.json())
+        assert len(resp.json()["data"]) == 2
 
-        # invalid request for unauthorized user
-        resp = anon_client.get(url)
-        assert resp.status_code == 403
+        resp = make_client(summary_roles.reviewer, api=True).get(self.url + "?" + query)
+        assert resp.status_code == 200
+        assert len(resp.json()["data"]) == 2
 
-        # invalid request with missing query params
-        url = f"{base_url}?{urlencode(missing_data)}"
-        resp = rev_client.get(url)
+        # non-members of public assessments can only request published data
+        summary_data.assessment.public_on = "2020-01-01T00:00:00Z"
+        summary_data.assessment.save()
+        client = make_client(summary_roles.other, api=True)
+        resp = client.get(self.url + "?" + query)
         assert resp.status_code == 400
-        assert resp.json() == {"data_source": ["This field is required."]}
+        assert "published_only" in resp.json()
+        resp = client.get(self.url + "?" + self.query(summary_data, published_only="true"))
+        assert resp.status_code == 200
+        assert len(resp.json()["data"]) == 1
 
-        # invalid request with invalid query params
-        url = f"{base_url}?{urlencode(invalid_data)}"
-        resp = rev_client.get(url)
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_denied(self, summary_data, summary_roles, role, make_client):
+        client = make_client(getattr(summary_roles, role) if role else None, api=True)
+        assert client.get(self.url + "?" + self.query(summary_data)).status_code == 403
+
+    def test_invalid(self, summary_data, summary_roles, make_client):
+        client = make_client(summary_roles.team, api=True)
+        resp = client.get(self.url + "?" + self.query(summary_data, data_source="nope"))
         assert resp.status_code == 400
-        assert resp.json() == {"data_source": ['"not a data source" is not a valid choice.']}
+        assert "data_source" in resp.json()
 
-    def test_data_permissions(self):
-        # even with a public assessment, must be part of team to view unpublished data
-        pub = {"assessment_id": 2, "table_type": 2, "data_source": "ani", "published_only": True}
-        unpub = {"assessment_id": 2, "table_type": 2, "data_source": "ani", "published_only": False}
-        base_url = reverse("summary:api:summary-table-data")
+    def test_cached(self, materialized_views, summary_data, summary_roles, make_client):
+        materialized_views()
+        client = make_client(summary_roles.team, api=True)
+        url = self.url + "?" + self.query(summary_data)
+        assert len(client.get(url).json()["data"]) == 1
 
-        # valid request for team member (or reviewer, pm, admin)
-        team_client = APIClient()
-        assert team_client.login(username="team@hawcproject.org", password="pw") is True
-        pub_client = APIClient()
-        assert pub_client.login(username="public@hawcproject.org", password="pw") is True
-
-        # team member can view all; non-team-member can only view published
-        for client, data, code in [
-            (team_client, pub, 200),
-            (team_client, unpub, 200),
-            (pub_client, pub, 200),
-            (pub_client, unpub, 400),
-        ]:
-            url = f"{base_url}?{urlencode(data)}"
-            resp = client.get(url)
-            assert resp.status_code == code
-            if code == 400:
-                assert resp.json() == {
-                    "published_only": ["Must be part of team to view unpublished data."]
-                }
+        baker.make("study.Study", assessment=summary_data.assessment, published=True)
+        assert len(client.get(url).json()["data"]) == 1
