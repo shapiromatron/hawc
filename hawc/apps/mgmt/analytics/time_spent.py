@@ -45,6 +45,23 @@ def total_time_spent(df: pd.DataFrame) -> str:
 
 
 def time_spent_summary_df(df: pd.DataFrame) -> pd.DataFrame:
+    if df.empty:
+        return pd.DataFrame(
+            columns=[
+                "model",
+                "N",
+                "Total (hours)",
+                "Mean (seconds)",
+                "SD (seconds)",
+                "Minimum (seconds)",
+                "5th (seconds)",
+                "25th (seconds)",
+                "50th (seconds)",
+                "75th (seconds)",
+                "95th (seconds)",
+                "Maximum (seconds)",
+            ]
+        )
     df2 = (
         df.groupby("model")["seconds"]
         .describe(percentiles=[0.05, 0.25, 0.5, 0.75, 0.95])
