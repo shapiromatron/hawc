@@ -6,9 +6,11 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from rest_framework.test import APIClient
 
+from hawc.apps.assessment.models import Assessment
 from hawc.apps.summary import constants, models
 
 from ..epimeta.data import build_epimeta_data
+from ..epiv2.data import build_epiv2_data
 from ..invitro.data import build_invitro_data
 from ..test_utils import check_api_json_data, get_client
 
@@ -327,6 +329,9 @@ class TestVisualDataPivot:
 @pytest.mark.django_db
 class TestSummaryAssessmentViewSet:
     def test_heatmap_datasets(self, db_keys, rewrite_data_files):
+        # epidemiology datasets are only included if the assessment has epidemiology data
+        build_epiv2_data(assessment=Assessment.objects.get(id=db_keys.assessment_working))
+
         rev_client = APIClient()
         assert rev_client.login(username="reviewer@hawcproject.org", password="pw") is True
         anon_client = APIClient()

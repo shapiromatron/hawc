@@ -1,160 +1,100 @@
 import pytest
-from django.test.client import Client
 from django.urls import reverse
-from pytest_django.asserts import assertTemplateUsed
 
-from hawc.apps.epiv2.models import Design
+from hawc.apps.epiv2 import models
 
-_successful_post = {
-    "study_design": "CC",
-    "source": "GP",
-    "age_profile": "AD",
-    "age_description": "10-15 yrs",
-    "sex": "B",
-    "race": "Not specified but likely primarily Asian",
-    "summary": "Case-control study of asthma in children",
-    "study_name": "Genetic and Biomarkers study for Childhood Asthma",
-    "countries": "2",
-    "region": "northern Taiwan",
-    "years": "2009-2010",
-    "participant_n": "456",
-    "criteria": "<p>Criteria here.</p>",
-    "comments": "<p>Comments here.</p>",
-}
+from .data import design_form_data
 
 
 @pytest.mark.django_db
 class TestCreatePermissions:
-    def test_success(self, db_keys):
-        # with authentication
-        url = reverse("epiv2:design_create", kwargs={"pk": db_keys.study_working})
-        c = Client()
-        assert c.login(username="admin@hawcproject.org", password="pw") is True
-        response = c.get(url)
-        assert response.status_code == 200
+    def test_success(self, epiv2_data, epiv2_roles, make_client):
+        url = reverse("epiv2:design_create", args=(epiv2_data.study.id,))
+        for user in (epiv2_roles.admin, epiv2_roles.pm, epiv2_roles.team):
+            client = make_client(user)
+            assert client.get(url).status_code == 200
+            n = models.Design.objects.count()
+            resp = client.post(url, data=design_form_data(epiv2_data), follow=True)
+            assert resp.status_code == 200
+            assert models.Design.objects.count() == n + 1
 
-        n_designs = Design.objects.count()
-        with assertTemplateUsed("epiv2/design_update.html"):
-            response = c.post(
-                url,
-                data=_successful_post,
-                follow=True,
-            )
-            assert Design.objects.count() == n_designs + 1
-            n_designs += 1
-            assert response.status_code == 200
-
-    def test_failure(self, db_keys):
-        # without authentication
-        url = reverse("epiv2:design_create", kwargs={"pk": db_keys.study_working})
-        c = Client()
-        with assertTemplateUsed("403.html"):
-            c.get(url, follow=True)
-
-        with assertTemplateUsed("403.html"):
-            c.post(url, _successful_post, follow=True)
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, epiv2_data, epiv2_roles, role, make_client):
+        url = reverse("epiv2:design_create", args=(epiv2_data.study.id,))
+        client = make_client(getattr(epiv2_roles, role) if role else None)
+        n = models.Design.objects.count()
+        assert client.get(url).status_code == 403
+        assert client.post(url, data=design_form_data(epiv2_data)).status_code == 403
+        assert models.Design.objects.count() == n
 
 
 @pytest.mark.django_db
 class TestDetailPermissions:
-    def test_detail(self, db_keys):
-        # these users should have permission
-        users = (
-            "admin@hawcproject.org",
-            "pm@hawcproject.org",
-            "team@hawcproject.org",
-            "reviewer@hawcproject.org",
-        )
-        for user in users:
-            c = Client()
-            assert c.login(email=user, password="pw") is True
-            response = c.get(reverse("epiv2:design_detail", kwargs={"pk": db_keys.epiv2_design}))
-            assert response.status_code == 200
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_success(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role))
+        assert client.get(epiv2_data.design.get_absolute_url()).status_code == 200
 
-        # anon user should not view
-        c = Client()
-        url = reverse("epiv2:design_detail", kwargs={"pk": db_keys.epiv2_design})
-        response = c.get(url)
-        assert response.status_code == 403
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_failure(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role) if role else None)
+        assert client.get(epiv2_data.design.get_absolute_url()).status_code == 403
 
 
 @pytest.mark.django_db
 class TestUpdatePermissions:
-    def test_success(self, db_keys):
-        clients = ("admin@hawcproject.org", "pm@hawcproject.org")
-        for client in clients:
-            c = Client()
-            assert c.login(email=client, password="pw") is True
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_success(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role))
+        url = epiv2_data.design.get_update_url()
+        assert client.get(url).status_code == 200
+        resp = client.post(
+            url, data=design_form_data(epiv2_data, summary=f"by {role}"), follow=True
+        )
+        assert resp.status_code == 200
+        epiv2_data.design.refresh_from_db()
+        assert epiv2_data.design.summary == f"by {role}"
 
-            # django template views
-            view = "epiv2:design_update"
-            pk = db_keys.epiv2_design
-            response = c.get(reverse(view, args=(pk,)))
-            assert response.status_code == 200
-
-            # check post updates `epiv2_design`
-            with assertTemplateUsed("epiv2/design_detail.html"):
-                response = c.post(
-                    reverse(
-                        "epiv2:design_update",
-                        kwargs={"pk": db_keys.epiv2_design},
-                    ),
-                    data=_successful_post,
-                    follow=True,
-                )
-                assert response.status_code == 200
-
-    def test_failure(self, db_keys):
-        c = Client()
-
-        view = "epiv2:design_update"
-        with assertTemplateUsed("403.html"):
-            response = c.get(
-                reverse(
-                    view,
-                    kwargs={"pk": db_keys.epiv2_design},
-                ),
-                follow=True,
-            )
-            assert response.status_code == 403
-
-        # check POST
-        with assertTemplateUsed("403.html"):
-            response = c.post(
-                reverse(
-                    "epiv2:design_update",
-                    kwargs={"pk": db_keys.epiv2_design},
-                ),
-                {"name": "foo manchu"},
-            )
-            assert response.status_code == 403
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role) if role else None)
+        url = epiv2_data.design.get_update_url()
+        assert client.get(url).status_code == 403
+        assert (
+            client.post(url, data=design_form_data(epiv2_data, summary="nope")).status_code == 403
+        )
+        epiv2_data.design.refresh_from_db()
+        assert epiv2_data.design.summary == "Population 1"
 
 
 @pytest.mark.django_db
 class TestDeletePermissions:
-    def test_success(self, db_keys):
-        clients = ("admin@hawcproject.org", "pm@hawcproject.org")
-        for client in clients:
-            c = Client()
-            assert c.login(email=client, password="pw") is True
+    @pytest.mark.parametrize("role", ["admin", "pm", "team"])
+    def test_success(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role))
+        url = epiv2_data.design.get_delete_url()
+        assert client.get(url).status_code == 200
+        assert client.post(url).status_code == 302
+        assert not models.Design.objects.filter(id=epiv2_data.design.id).exists()
 
-            # django template views
-            view = "epiv2:design_delete"
-            response = c.get(reverse(view, kwargs={"pk": db_keys.epiv2_design}))
-            assert response.status_code == 200
+    @pytest.mark.parametrize("role", [None, "other", "reviewer"])
+    def test_failure(self, epiv2_data, epiv2_roles, role, make_client):
+        client = make_client(getattr(epiv2_roles, role) if role else None)
+        url = epiv2_data.design.get_delete_url()
+        assert client.get(url).status_code == 403
+        assert client.post(url).status_code == 403
+        assert models.Design.objects.filter(id=epiv2_data.design.id).exists()
 
-    def test_failure(self, db_keys):
-        c = Client()
 
-        view = "epiv2:design_delete"
-        with assertTemplateUsed("403.html"):
-            response = c.get(reverse(view, kwargs={"pk": db_keys.epiv2_design}), follow=True)
-            assert response.status_code == 403
+@pytest.mark.django_db
+class TestOutcomeListPermissions:
+    @pytest.mark.parametrize("role", ["admin", "pm", "team", "reviewer"])
+    def test_success(self, epiv2_data, epiv2_roles, role, make_client):
+        url = reverse("epiv2:outcome", args=(epiv2_data.assessment.id,))
+        assert make_client(getattr(epiv2_roles, role)).get(url).status_code == 200
 
-        # check POST
-        with assertTemplateUsed("403.html"):
-            response = c.post(
-                reverse("epiv2:design_update", kwargs={"pk": db_keys.epiv2_design}),
-                {"name": "foo manchu"},
-            )
-            assert response.status_code == 403
+    @pytest.mark.parametrize("role", [None, "other"])
+    def test_failure(self, epiv2_data, epiv2_roles, role, make_client):
+        url = reverse("epiv2:outcome", args=(epiv2_data.assessment.id,))
+        client = make_client(getattr(epiv2_roles, role) if role else None)
+        assert client.get(url).status_code == 403

@@ -18,6 +18,7 @@ from hawc.apps.study.actions.clone import (
 )
 from hawc.apps.study.models import Attachment, Study
 
+from ..epiv2.data import build_epiv2_data
 from ..test_utils import get_user
 
 
@@ -30,7 +31,8 @@ class TestDeepClone:
         Attachment.objects.create(study=src_study, attachment=ContentFile("test", name="z.txt"))
         assert src_study.attachments.count() == 1
         assert src_study.experiments.count() == 1
-        assert src_study.designs.count() == 2
+        build_epiv2_data(study=src_study)
+        assert src_study.designs.count() == 1
 
         # create a new destination assessment
         dst_assessment = Assessment.objects.create(name="z", version="y", year=2000)
@@ -62,7 +64,7 @@ class TestDeepClone:
             "dataextraction",
         ]:
             assert key in clone_map and len(clone_map[key]) > 0
-        assert Design.objects.filter(study__assessment=dst_assessment).count() == 2
+        assert Design.objects.filter(study__assessment=dst_assessment).count() == 1
 
         # delete our new assessment, which deletes all our clones
         dst_assessment.delete()
@@ -70,7 +72,7 @@ class TestDeepClone:
         # confirm we have all the data on our src assessment
         assert src_study.attachments.count() == 1
         assert src_study.experiments.count() == 1
-        assert src_study.designs.count() == 2
+        assert src_study.designs.count() == 1
         assert EndpointGroup.objects.filter(
             endpoint__animal_group__experiment__study=src_study
         ).exists()

@@ -997,11 +997,65 @@ class TestClient(LiveServerTestCase, TestCase):
         client = HawcClient(self.live_server_url)
         client.authenticate("pm@hawcproject.org", "pw")
         epi_client = client.epiv2
+        assessment_id = self.db_keys.assessment_working
 
-        df = epi_client.data(
-            assessment_id=self.db_keys.assessment_working, retrieve_unpublished_data=True
+        # no epi data exists in the shared database fixture; create a minimal result
+        design = epi_client.create_design(
+            {
+                "study_id": self.db_keys.study_working,
+                "summary": "summary",
+                "study_design": "Cohort",
+                "source": "General Population",
+                "age_profile": ["Adults"],
+                "sex": "Male and Female",
+                "countries": ["JP"],
+                "participant_n": 99,
+            }
         )
-        assert isinstance(df, pd.DataFrame) and df.shape == (12, 116)
+        chemical = epi_client.create_chemical({"design": design["id"], "name": "chemical"})
+        exposure = epi_client.create_exposure(
+            {
+                "design": design["id"],
+                "name": "exposure",
+                "measurement_type": ["Air"],
+                "exposure_route": "IH",
+                "biomonitoring_matrix": "",
+                "biomonitoring_source": "",
+            }
+        )
+        level = epi_client.create_exposure_level(
+            {
+                "design": design["id"],
+                "name": "level",
+                "chemical_id": chemical["id"],
+                "exposure_measurement_id": exposure["id"],
+                "variance_type": "N/A",
+                "ci_type": "N/A",
+            }
+        )
+        outcome = epi_client.create_outcome(
+            {
+                "design": design["id"],
+                "system": "Reproductive",
+                "effect": "effect",
+                "endpoint": "endpoint",
+            }
+        )
+        epi_client.create_data_extraction(
+            {
+                "design": design["id"],
+                "outcome_id": outcome["id"],
+                "exposure_level_id": level["id"],
+                "effect_estimate": 1.1,
+                "ci_type": "N/A",
+                "variance_type": "N/A",
+                "significant": "No",
+                "adverse_direction": "up",
+            }
+        )
+
+        df = epi_client.data(assessment_id=assessment_id, retrieve_unpublished_data=True)
+        assert isinstance(df, pd.DataFrame) and df.shape == (1, 116)
 
     #######################
     # EpiMetaClient tests #

@@ -4,7 +4,6 @@ from django.db import models
 from django.urls import reverse
 
 from ..assessment.models import DSSTox
-from ..common.helper import SerializerHelper
 from ..common.models import NumericTextField, clone_name
 from ..epi.models import Country
 from ..study.models import Study
@@ -547,9 +546,6 @@ class DataExtraction(models.Model):
         if self.ci_lcl and self.ci_ucl:
             value += f" [{self.ci_lcl}, {self.ci_ucl}]"
         return value
-
-    def get_json(self, json_encode=True):
-        return SerializerHelper.get_serialized(self, json=json_encode)
 
     def clone(self):
         self.id = None
