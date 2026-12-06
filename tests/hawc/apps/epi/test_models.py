@@ -12,91 +12,59 @@ from .cache_fixtures import locmem_cache  # noqa: F401
 
 
 @pytest.mark.django_db
-class TestSimpleModels:
+class TestCriteria:
     def test_str(self, epi_data):
         assert str(epi_data.inclusion) == "Adult"
-        assert str(epi_data.country) == "United States"
-        assert str(epi_data.adjustment_factor) == "Age"
-        assert str(epi_data.ethnicity) == "Ethnicity 1"
-        assert str(epi_data.study_population) == "Population 1"
-        assert str(epi_data.exposure) == "Exposure 1"
-        assert str(epi_data.comparison_set) == "Comparison set 1"
-        assert str(epi_data.group_1) == "Low"
-        assert str(epi_data.description) == "Age"
-        assert str(epi_data.metric) == "Odds Ratio (test)"
-        assert str(epi_data.result) == "Result 1"
-        assert str(epi_data.central_tendency) == (
-            f"{{CT id={epi_data.central_tendency.id}, exposure=Exposure 1}}"
-        )
 
     def test_get_assessment(self, epi_data):
-        for obj in [
-            epi_data.inclusion,
-            epi_data.study_population,
-            epi_data.outcome,
-            epi_data.comparison_set,
-            epi_data.group_1,
-            epi_data.exposure,
-            epi_data.description,
-            epi_data.result,
-            epi_data.group_results[0],
-        ]:
-            assert obj.get_assessment() == epi_data.assessment
+        assert epi_data.inclusion.get_assessment() == epi_data.assessment
 
-    def test_get_study(self, epi_data):
-        for obj in [
-            epi_data.study_population,
-            epi_data.outcome,
-            epi_data.comparison_set,
-            epi_data.group_1,
-            epi_data.exposure,
-            epi_data.result,
-        ]:
-            assert obj.get_study() == epi_data.study
 
-    def test_get_absolute_url(self, epi_data):
-        urls = {
-            epi_data.study_population: f"/epi/study-population/{epi_data.study_population.pk}/",
-            epi_data.outcome: f"/epi/outcome/{epi_data.outcome.pk}/",
-            epi_data.comparison_set: f"/epi/comparison-set/{epi_data.comparison_set.pk}/",
-            epi_data.group_1: f"/epi/group/{epi_data.group_1.pk}/",
-            epi_data.exposure: f"/epi/exposure/{epi_data.exposure.pk}/",
-            epi_data.result: f"/epi/result/{epi_data.result.pk}/",
-        }
-        for obj, url in urls.items():
-            assert obj.get_absolute_url() == url
-        # descriptions link to their group
-        assert epi_data.description.get_absolute_url() == epi_data.group_1.get_absolute_url()
+@pytest.mark.django_db
+class TestCountry:
+    def test_str(self, epi_data):
+        assert str(epi_data.country) == "United States"
 
-    @pytest.mark.parametrize(
-        ("model", "parent"),
-        [
-            (models.StudyPopulation, "study"),
-            (models.Outcome, "study_population"),
-            (models.Group, "comparison_set"),
-            (models.Exposure, "study_population"),
-            (models.Result, "outcome"),
-        ],
-    )
-    def test_breadcrumb_parent(self, model, parent):
-        assert model.BREADCRUMB_PARENT == parent
 
-    @pytest.mark.parametrize(
-        ("model", "attr"),
-        [(models.StudyPopulation, "study_population"), (models.Exposure, "exposure")],
-    )
-    @pytest.mark.usefixtures("locmem_cache")
-    def test_delete_caches(self, epi_data, model, attr):
-        obj = getattr(epi_data, attr)
-        key = f"{model.__module__}.{model.__name__}.{obj.id}"
-        cache.set_many({key: 1, f"{key}.json": 2})
-        model.delete_caches([obj.id])
-        assert cache.get(key) is None
-        assert cache.get(f"{key}.json") is None
+@pytest.mark.django_db
+class TestAdjustmentFactor:
+    def test_str(self, epi_data):
+        assert str(epi_data.adjustment_factor) == "Age"
+
+
+@pytest.mark.django_db
+class TestEthnicity:
+    def test_str(self, epi_data):
+        assert str(epi_data.ethnicity) == "Ethnicity 1"
 
 
 @pytest.mark.django_db
 class TestStudyPopulation:
+    def test_str(self, epi_data):
+        assert str(epi_data.study_population) == "Population 1"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.study_population.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.study_population.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        sp = epi_data.study_population
+        assert sp.get_absolute_url() == f"/epi/study-population/{sp.pk}/"
+
+    def test_breadcrumb_parent(self):
+        assert models.StudyPopulation.BREADCRUMB_PARENT == "study"
+
+    @pytest.mark.usefixtures("locmem_cache")
+    def test_delete_caches(self, epi_data):
+        obj = epi_data.study_population
+        key = f"{models.StudyPopulation.__module__}.StudyPopulation.{obj.id}"
+        cache.set_many({key: 1, f"{key}.json": 2})
+        models.StudyPopulation.delete_caches([obj.id])
+        assert cache.get(key) is None
+        assert cache.get(f"{key}.json") is None
+
     def test_criteria_properties(self, epi_data):
         sp = epi_data.study_population
         assert list(sp.inclusion_criteria) == [epi_data.inclusion]
@@ -119,6 +87,18 @@ class TestStudyPopulation:
 
 @pytest.mark.django_db
 class TestOutcome:
+    def test_get_assessment(self, epi_data):
+        assert epi_data.outcome.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.outcome.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        assert epi_data.outcome.get_absolute_url() == f"/epi/outcome/{epi_data.outcome.pk}/"
+
+    def test_breadcrumb_parent(self):
+        assert models.Outcome.BREADCRUMB_PARENT == "study_population"
+
     def test_can_create_sets(self, epi_data):
         # outcome-level comparison sets are only for case-control designs
         assert epi_data.outcome.can_create_sets() is False
@@ -143,6 +123,19 @@ class TestOutcome:
 
 @pytest.mark.django_db
 class TestComparisonSet:
+    def test_str(self, epi_data):
+        assert str(epi_data.comparison_set) == "Comparison set 1"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.comparison_set.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.comparison_set.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        cs = epi_data.comparison_set
+        assert cs.get_absolute_url() == f"/epi/comparison-set/{cs.pk}/"
+
     def test_save_requires_exactly_one_parent(self, epi_data):
         for kw in [
             dict(study_population=None, outcome=None),
@@ -178,24 +171,101 @@ class TestComparisonSet:
 
 
 @pytest.mark.django_db
-class TestIntervals:
-    def test_central_tendency(self, epi_data):
+class TestGroup:
+    def test_str(self, epi_data):
+        assert str(epi_data.group_1) == "Low"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.group_1.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.group_1.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        assert epi_data.group_1.get_absolute_url() == f"/epi/group/{epi_data.group_1.pk}/"
+
+    def test_breadcrumb_parent(self):
+        assert models.Group.BREADCRUMB_PARENT == "comparison_set"
+
+
+@pytest.mark.django_db
+class TestExposure:
+    def test_str(self, epi_data):
+        assert str(epi_data.exposure) == "Exposure 1"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.exposure.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.exposure.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        assert epi_data.exposure.get_absolute_url() == f"/epi/exposure/{epi_data.exposure.pk}/"
+
+    def test_breadcrumb_parent(self):
+        assert models.Exposure.BREADCRUMB_PARENT == "study_population"
+
+    @pytest.mark.usefixtures("locmem_cache")
+    def test_delete_caches(self, epi_data):
+        obj = epi_data.exposure
+        key = f"{models.Exposure.__module__}.Exposure.{obj.id}"
+        cache.set_many({key: 1, f"{key}.json": 2})
+        models.Exposure.delete_caches([obj.id])
+        assert cache.get(key) is None
+        assert cache.get(f"{key}.json") is None
+
+
+@pytest.mark.django_db
+class TestCentralTendency:
+    def test_str(self, epi_data):
+        assert str(epi_data.central_tendency) == (
+            f"{{CT id={epi_data.central_tendency.id}, exposure=Exposure 1}}"
+        )
+
+    def test_intervals(self, epi_data):
         ct = epi_data.central_tendency
         assert (ct.lower_bound_interval, ct.upper_bound_interval) == (1.0, 2.0)
         ct.lower_ci = ct.upper_ci = None
         ct.lower_range, ct.upper_range = 0.5, 3.0
         assert (ct.lower_bound_interval, ct.upper_bound_interval) == (0.5, 3.0)
 
-    def test_group_result(self, epi_data):
-        gr = epi_data.group_results[0]
-        assert (gr.lower_bound_interval, gr.upper_bound_interval) == (0.5, 1.5)
-        gr.lower_ci = gr.upper_ci = None
-        gr.lower_range, gr.upper_range = 0.1, 9.0
-        assert (gr.lower_bound_interval, gr.upper_bound_interval) == (0.1, 9.0)
+
+@pytest.mark.django_db
+class TestGroupNumericalDescriptions:
+    def test_str(self, epi_data):
+        assert str(epi_data.description) == "Age"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.description.get_assessment() == epi_data.assessment
+
+    def test_get_absolute_url(self, epi_data):
+        # descriptions link to their group
+        assert epi_data.description.get_absolute_url() == epi_data.group_1.get_absolute_url()
+
+
+@pytest.mark.django_db
+class TestResultMetric:
+    def test_str(self, epi_data):
+        assert str(epi_data.metric) == "Odds Ratio (test)"
 
 
 @pytest.mark.django_db
 class TestResult:
+    def test_str(self, epi_data):
+        assert str(epi_data.result) == "Result 1"
+
+    def test_get_assessment(self, epi_data):
+        assert epi_data.result.get_assessment() == epi_data.assessment
+
+    def test_get_study(self, epi_data):
+        assert epi_data.result.get_study() == epi_data.study
+
+    def test_get_absolute_url(self, epi_data):
+        assert epi_data.result.get_absolute_url() == f"/epi/result/{epi_data.result.pk}/"
+
+    def test_breadcrumb_parent(self):
+        assert models.Result.BREADCRUMB_PARENT == "outcome"
+
     def test_factors(self, epi_data):
         other = baker.make(
             "epi.AdjustmentFactor", assessment=epi_data.assessment, description="Sex"
@@ -209,150 +279,6 @@ class TestResult:
         assert list(epi_data.result.factors_applied) == [epi_data.adjustment_factor]
         assert list(epi_data.result.factors_considered) == [other]
 
-
-class TestGroupResultCalculations:
-    @pytest.mark.parametrize(
-        ("qualifier", "p_value", "expected"),
-        [
-            (constants.PValueQualifier.EQ, 0.05, "0.05"),
-            (constants.PValueQualifier.NS, 0.5, "0.5"),
-            (constants.PValueQualifier.LT, 0.001, "<0.001"),
-            (constants.PValueQualifier.GT, 0.1, ">0.1"),
-            (constants.PValueQualifier.NONE, 0.1, "0.1"),
-            (constants.PValueQualifier.LT, None, "<"),
-            (constants.PValueQualifier.NS, None, "n.s."),
-        ],
-    )
-    def test_p_value_text(self, qualifier, p_value, expected):
-        gr = models.GroupResult(p_value_qualifier=qualifier, p_value=p_value)
-        assert gr.p_value_text == expected
-
-    @pytest.mark.parametrize(
-        ("variance_type", "variance", "n", "expected"),
-        [
-            ("SD", 2.0, None, 2.0),
-            ("SE", 2.0, 4, 4.0),
-            ("SEM", 2.0, 9, 6.0),
-            ("SE", None, 4, None),
-            ("SE", 2.0, None, None),
-            ("GSD", 2.0, 4, None),
-            (None, 2.0, 4, None),
-        ],
-    )
-    def test_stdev(self, variance_type, variance, n, expected):
-        assert models.GroupResult.stdev(variance_type, variance, n) == expected
-
-    def test_get_stdevs(self):
-        rgs = [{"variance": 1.0, "n": 4}, {"variance": 3.0, "n": 16}]
-        models.GroupResult.getStdevs("SEM", rgs)
-        assert [rg["stdev"] for rg in rgs] == [2.0, 12.0]
-
-    def test_confidence_intervals(self):
-        def group(**kw):
-            base = dict(
-                lower_ci=None,
-                upper_ci=None,
-                n=100,
-                lower_range=None,
-                upper_range=None,
-                estimate=10.0,
-                variance=2.0,
-            )
-            return base | kw
-
-        groups = [group(), group()]
-        models.GroupResult.getConfidenceIntervals("SD", groups[:1])
-        models.GroupResult.getConfidenceIntervals("SEM", groups[1:])
-        # t(0.975, df=99) ~= 1.984
-        assert groups[0]["ci_calc"] is True
-        assert groups[0]["lower_ci"] == 9.6
-        assert groups[0]["upper_ci"] == 10.4
-        assert groups[1]["lower_ci"] == 6.03
-        assert groups[1]["upper_ci"] == 13.97
-
-        # n of 1 uses 1 degree of freedom
-        single = [group(n=1)]
-        models.GroupResult.getConfidenceIntervals("SD", single)
-        assert (single[0]["lower_ci"], single[0]["upper_ci"]) == (-15.41, 35.41)
-
-        # unknown variance type; intervals can't be calculated
-        other = [group()]
-        models.GroupResult.getConfidenceIntervals("GSD", other)
-        assert other[0]["ci_calc"] is True
-        assert other[0]["lower_ci"] is None
-        assert other[0]["upper_ci"] is None
-
-        # already has intervals, ranges, or is missing data; unchanged
-        for kw in [
-            dict(lower_ci=1.0),
-            dict(upper_ci=1.0),
-            dict(lower_range=1.0),
-            dict(upper_range=1.0),
-            dict(n=None),
-            dict(estimate=None),
-            dict(variance=None),
-        ]:
-            untouched = [group(**kw)]
-            models.GroupResult.getConfidenceIntervals("SD", untouched)
-            assert "ci_calc" not in untouched[0]
-
-    @staticmethod
-    def _rg(estimate, n, stdev=None, is_control=False):
-        rg = {"group": {"isControl": is_control}, "n": n, "estimate": estimate}
-        if stdev is not None:
-            rg["stdev"] = stdev
-        return rg
-
-    def test_percent_control_empty(self):
-        models.GroupResult.percentControl("mean", "SD", [])
-
-    def test_percent_control_with_intervals(self):
-        rgs = [
-            self._rg(10.0, 20, 2.0, is_control=True),
-            self._rg(15.0, 20, 3.0),
-        ]
-        models.GroupResult.percentControl("mean", "SD", rgs)
-        assert rgs[0]["percentControlMean"] == 0
-        assert rgs[1]["percentControlMean"] == pytest.approx(50.0)
-        assert rgs[1]["percentControlLow"] < 50.0 < rgs[1]["percentControlHigh"]
-        assert rgs[1]["percentControlLow"] == pytest.approx(31.41, abs=0.01)
-        assert rgs[1]["percentControlHigh"] == pytest.approx(68.59, abs=0.01)
-
-    def test_percent_control_defaults_to_first_group(self):
-        rgs = [self._rg(10.0, 20), self._rg(5.0, 20)]
-        models.GroupResult.percentControl("median", "SEM", rgs)
-        assert rgs[0]["percentControlMean"] == 0
-        assert rgs[1]["percentControlMean"] == pytest.approx(-50.0)
-        # no standard deviations, so no interval
-        assert rgs[1]["percentControlLow"] is None
-        assert rgs[1]["percentControlHigh"] is None
-
-    def test_percent_control_picks_control_group(self):
-        rgs = [self._rg(5.0, 20), self._rg(10.0, 20, is_control=True)]
-        models.GroupResult.percentControl("mean", "SD", rgs)
-        assert rgs[0]["percentControlMean"] == pytest.approx(-50.0)
-        assert rgs[1]["percentControlMean"] == 0
-
-    @pytest.mark.parametrize(
-        ("estimate_type", "variance_type", "control_estimate"),
-        [
-            ("geometric mean", "SD", 10.0),
-            ("mean", "GSD", 10.0),
-            ("mean", "SD", 0),
-            ("mean", "SD", None),
-        ],
-    )
-    def test_percent_control_not_calculated(self, estimate_type, variance_type, control_estimate):
-        rgs = [self._rg(control_estimate, 20, 1.0, is_control=True), self._rg(15.0, 20, 1.0)]
-        models.GroupResult.percentControl(estimate_type, variance_type, rgs)
-        for rg in rgs:
-            assert rg["percentControlMean"] is None
-            assert rg["percentControlLow"] is None
-            assert rg["percentControlHigh"] is None
-
-
-@pytest.mark.django_db
-class TestHeatmap:
     @pytest.fixture
     def extra(self, epi_data):
         """Add an unpublished study, a result with no exposure, a study without results, and a
@@ -522,3 +448,155 @@ class TestHeatmap:
     def test_heatmap_study_df_published_only(self, epi_data, extra):
         df = models.Result.heatmap_study_df(epi_data.assessment.id, published_only=True)
         assert df["study id"].tolist() == [epi_data.study.id, extra.empty.id]
+
+
+@pytest.mark.django_db
+class TestGroupResult:
+    def test_get_assessment(self, epi_data):
+        assert epi_data.group_results[0].get_assessment() == epi_data.assessment
+
+    def test_intervals(self, epi_data):
+        gr = epi_data.group_results[0]
+        assert (gr.lower_bound_interval, gr.upper_bound_interval) == (0.5, 1.5)
+        gr.lower_ci = gr.upper_ci = None
+        gr.lower_range, gr.upper_range = 0.1, 9.0
+        assert (gr.lower_bound_interval, gr.upper_bound_interval) == (0.1, 9.0)
+
+    @pytest.mark.parametrize(
+        ("qualifier", "p_value", "expected"),
+        [
+            (constants.PValueQualifier.EQ, 0.05, "0.05"),
+            (constants.PValueQualifier.NS, 0.5, "0.5"),
+            (constants.PValueQualifier.LT, 0.001, "<0.001"),
+            (constants.PValueQualifier.GT, 0.1, ">0.1"),
+            (constants.PValueQualifier.NONE, 0.1, "0.1"),
+            (constants.PValueQualifier.LT, None, "<"),
+            (constants.PValueQualifier.NS, None, "n.s."),
+        ],
+    )
+    def test_p_value_text(self, qualifier, p_value, expected):
+        gr = models.GroupResult(p_value_qualifier=qualifier, p_value=p_value)
+        assert gr.p_value_text == expected
+
+    @pytest.mark.parametrize(
+        ("variance_type", "variance", "n", "expected"),
+        [
+            ("SD", 2.0, None, 2.0),
+            ("SE", 2.0, 4, 4.0),
+            ("SEM", 2.0, 9, 6.0),
+            ("SE", None, 4, None),
+            ("SE", 2.0, None, None),
+            ("GSD", 2.0, 4, None),
+            (None, 2.0, 4, None),
+        ],
+    )
+    def test_stdev(self, variance_type, variance, n, expected):
+        assert models.GroupResult.stdev(variance_type, variance, n) == expected
+
+    def test_get_stdevs(self):
+        rgs = [{"variance": 1.0, "n": 4}, {"variance": 3.0, "n": 16}]
+        models.GroupResult.getStdevs("SEM", rgs)
+        assert [rg["stdev"] for rg in rgs] == [2.0, 12.0]
+
+    def test_confidence_intervals(self):
+        def group(**kw):
+            base = dict(
+                lower_ci=None,
+                upper_ci=None,
+                n=100,
+                lower_range=None,
+                upper_range=None,
+                estimate=10.0,
+                variance=2.0,
+            )
+            return base | kw
+
+        groups = [group(), group()]
+        models.GroupResult.getConfidenceIntervals("SD", groups[:1])
+        models.GroupResult.getConfidenceIntervals("SEM", groups[1:])
+        # t(0.975, df=99) ~= 1.984
+        assert groups[0]["ci_calc"] is True
+        assert groups[0]["lower_ci"] == 9.6
+        assert groups[0]["upper_ci"] == 10.4
+        assert groups[1]["lower_ci"] == 6.03
+        assert groups[1]["upper_ci"] == 13.97
+
+        # n of 1 uses 1 degree of freedom
+        single = [group(n=1)]
+        models.GroupResult.getConfidenceIntervals("SD", single)
+        assert (single[0]["lower_ci"], single[0]["upper_ci"]) == (-15.41, 35.41)
+
+        # unknown variance type; intervals can't be calculated
+        other = [group()]
+        models.GroupResult.getConfidenceIntervals("GSD", other)
+        assert other[0]["ci_calc"] is True
+        assert other[0]["lower_ci"] is None
+        assert other[0]["upper_ci"] is None
+
+        # already has intervals, ranges, or is missing data; unchanged
+        for kw in [
+            dict(lower_ci=1.0),
+            dict(upper_ci=1.0),
+            dict(lower_range=1.0),
+            dict(upper_range=1.0),
+            dict(n=None),
+            dict(estimate=None),
+            dict(variance=None),
+        ]:
+            untouched = [group(**kw)]
+            models.GroupResult.getConfidenceIntervals("SD", untouched)
+            assert "ci_calc" not in untouched[0]
+
+    @staticmethod
+    def _rg(estimate, n, stdev=None, is_control=False):
+        rg = {"group": {"isControl": is_control}, "n": n, "estimate": estimate}
+        if stdev is not None:
+            rg["stdev"] = stdev
+        return rg
+
+    def test_percent_control_empty(self):
+        models.GroupResult.percentControl("mean", "SD", [])
+
+    def test_percent_control_with_intervals(self):
+        rgs = [
+            self._rg(10.0, 20, 2.0, is_control=True),
+            self._rg(15.0, 20, 3.0),
+        ]
+        models.GroupResult.percentControl("mean", "SD", rgs)
+        assert rgs[0]["percentControlMean"] == 0
+        assert rgs[1]["percentControlMean"] == pytest.approx(50.0)
+        assert rgs[1]["percentControlLow"] < 50.0 < rgs[1]["percentControlHigh"]
+        assert rgs[1]["percentControlLow"] == pytest.approx(31.41, abs=0.01)
+        assert rgs[1]["percentControlHigh"] == pytest.approx(68.59, abs=0.01)
+
+    def test_percent_control_defaults_to_first_group(self):
+        rgs = [self._rg(10.0, 20), self._rg(5.0, 20)]
+        models.GroupResult.percentControl("median", "SEM", rgs)
+        assert rgs[0]["percentControlMean"] == 0
+        assert rgs[1]["percentControlMean"] == pytest.approx(-50.0)
+        # no standard deviations, so no interval
+        assert rgs[1]["percentControlLow"] is None
+        assert rgs[1]["percentControlHigh"] is None
+
+    def test_percent_control_picks_control_group(self):
+        rgs = [self._rg(5.0, 20), self._rg(10.0, 20, is_control=True)]
+        models.GroupResult.percentControl("mean", "SD", rgs)
+        assert rgs[0]["percentControlMean"] == pytest.approx(-50.0)
+        assert rgs[1]["percentControlMean"] == 0
+
+    @pytest.mark.parametrize(
+        ("estimate_type", "variance_type", "control_estimate"),
+        [
+            ("geometric mean", "SD", 10.0),
+            ("mean", "GSD", 10.0),
+            ("mean", "SD", 0),
+            ("mean", "SD", None),
+        ],
+    )
+    def test_percent_control_not_calculated(self, estimate_type, variance_type, control_estimate):
+        rgs = [self._rg(control_estimate, 20, 1.0, is_control=True), self._rg(15.0, 20, 1.0)]
+        models.GroupResult.percentControl(estimate_type, variance_type, rgs)
+        for rg in rgs:
+            assert rg["percentControlMean"] is None
+            assert rg["percentControlLow"] is None
+            assert rg["percentControlHigh"] is None
