@@ -55,8 +55,9 @@ class SameDesignSerializerMixin:
 
             invalid_fields = {}
             for param_name, model_klass in self.same_design_fields:
-                if param_name in self.initial_data:
-                    candidate_id = self.initial_data.get(param_name)
+                candidate_id = self.initial_data.get(param_name)
+                # optional relations may be explicitly cleared
+                if candidate_id is not None:
                     candidate_obj = model_klass.objects.get(id=candidate_id)
 
                     if candidate_obj.design.id != design.id:
