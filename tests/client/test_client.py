@@ -1001,6 +1001,78 @@ class TestClient(LiveServerTestCase, TestCase):
         response = client.invitro.data(self.db_keys.assessment_client)
         assert isinstance(response, pd.DataFrame)
 
+    def test_invitro_crud(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("pm@hawcproject.org", "pw")
+        iv = client.invitro
+        study_id = self.db_keys.study_working
+
+        # create
+        chemical = iv.create_chemical(
+            dict(
+                study=study_id,
+                name="Glyphosate",
+                cas_notes="reported",
+                source="Sigma-Aldrich",
+                purity="96%",
+                dilution_storage_notes="dissolved in culture medium",
+            )
+        )
+        cell_type = iv.create_cell_type(
+            dict(
+                study=study_id,
+                species="Rat",
+                sex="m",
+                cell_type="Sertoli",
+                culture_type="pc",
+                tissue="Testes",
+                source="isolated from donor animals",
+            )
+        )
+        experiment = iv.create_experiment(
+            dict(
+                study=study_id,
+                name="Sertoli cell exposure",
+                cell_type=cell_type["id"],
+                transfection="not applicable",
+                serum="10% FBS",
+                dose_units=DoseUnits.objects.first().id,
+            )
+        )
+        endpoint = iv.create_endpoint(
+            dict(
+                experiment=experiment["id"],
+                chemical=chemical["id"],
+                name="Cell viability",
+                assay_type="Trypan blue exclusion",
+                short_description="cell viability (trypan blue)",
+                effect="cell viability",
+                data_type="C",
+                groups=[{"dose": 0}, {"dose": 10}],
+                benchmarks=[{"benchmark": "IC50", "value": 15.0}],
+            )
+        )
+        assert len(endpoint["groups"]) == 2 and len(endpoint["benchmarks"]) == 1
+
+        # read
+        assert iv.get_chemical(chemical["id"])["name"] == "Glyphosate"
+        assert iv.get_cell_type(cell_type["id"])["cell_type"] == "Sertoli"
+        assert iv.get_experiment(experiment["id"])["name"] == "Sertoli cell exposure"
+        assert len(iv.get_endpoint(endpoint["id"])["groups"]) == 2
+
+        # update
+        assert iv.update_chemical(chemical["id"], {"purity": "99%"})["purity"] == "99%"
+        assert iv.update_cell_type(cell_type["id"], {"strain": "Wistar"})["strain"] == "Wistar"
+        assert iv.update_experiment(experiment["id"], {"serum": "5% FBS"})["serum"] == "5% FBS"
+        result = iv.update_endpoint(endpoint["id"], {"groups": [{"dose": 5}], "LOEL": 0})
+        assert len(result["groups"]) == 1 and result["LOEL"] == 0
+
+        # delete
+        assert iv.delete_endpoint(endpoint["id"]).status_code == 204
+        assert iv.delete_experiment(experiment["id"]).status_code == 204
+        assert iv.delete_cell_type(cell_type["id"]).status_code == 204
+        assert iv.delete_chemical(chemical["id"]).status_code == 204
+
     ##########################
     # LiteratureClient tests #
     ##########################
