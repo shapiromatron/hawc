@@ -1,6 +1,7 @@
 # flake8: noqa
 
 import logging
+import os
 
 from ...constants import AuthProvider
 
@@ -23,6 +24,10 @@ DATABASES["default"]["NAME"] = "hawc-fixture"
 DATABASES["default"]["TEST"] = {"NAME": "hawc-test"}
 
 IS_TESTING = True
+
+# pytest-xdist workers each use their own database, so they must not share a cache (e.g., redis)
+if worker_id := os.environ.get("PYTEST_XDIST_WORKER"):
+    CACHES["default"]["KEY_PREFIX"] = worker_id
 
 PRIVATE_DATA_ROOT = PROJECT_ROOT / "tests/data/private-data"
 STORAGES = {

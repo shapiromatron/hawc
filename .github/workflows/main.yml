@@ -4,6 +4,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 on:
   pull_request:
   push:
@@ -16,7 +19,7 @@ on:
 jobs:
   backend:
     name: backend
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     services:
       postgres:
@@ -53,7 +56,7 @@ jobs:
     - name: lint-html
       run: |
         uv run poe lint-html
-    - name: test
+    - name: test (hawc)
       env:
         DJANGO_DB_NAME: hawc
         DJANGO_DB_USER: hawc
@@ -62,25 +65,25 @@ jobs:
         DJANGO_CACHE_LOCATION: redis://localhost:6379/0
         PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
       run: |
-        uv run coverage run -m pytest -v --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
-        echo "# Python coverage report" >> $GITHUB_STEP_SUMMARY
+        echo "# Python coverage report (hawc tests)" >> $GITHUB_STEP_SUMMARY
+        uv run pytest tests/hawc -n auto --dist=loadfile --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
         uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
-        uv run coverage html -d coverage -i
-    - name: loc
+    - name: test (hawc_client)
+      env:
+        DJANGO_DB_NAME: hawc
+        DJANGO_DB_USER: hawc
+        DJANGO_DB_PW: password
+        DJANGO_DB_HOST: localhost
+        DJANGO_CACHE_LOCATION: redis://localhost:6379/0
+        PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
       run: |
-        sudo apt-get install -y cloc
-        echo "# Lines of code report" >> $GITHUB_STEP_SUMMARY
-        uv run poe loc >> $GITHUB_STEP_SUMMARY
-    - name: Upload Coverage Report
-      uses: actions/upload-artifact@v7
-      with:
-        name: coverage
-        path: coverage
-        retention-days: 7
+        echo "# Python coverage report (hawc_client tests)" >> $GITHUB_STEP_SUMMARY
+        uv run pytest tests/client --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
+        uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
 
   frontend:
     name: frontend
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - uses: actions/checkout@v7
     - uses: oven-sh/setup-bun@v2
@@ -95,6 +98,18 @@ jobs:
     - name: test
       run: |
         bun run --cwd ./frontend test
+
+  build-js:
+    name: build-js
+    runs-on: ubuntu-26.04
+    steps:
+    - uses: actions/checkout@v7
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
+    - name: install
+      run: |
+        bun install --cwd ./frontend --frozen-lockfile
     - name: build for integration tests
       run: |
         bun run --cwd ./frontend build
@@ -107,8 +122,8 @@ jobs:
 
   integration:
     name: integration
-    needs: [frontend]
-    runs-on: ubuntu-24.04
+    needs: [build-js]
+    runs-on: ubuntu-26.04
 
     services:
       postgres:
@@ -129,7 +144,6 @@ jobs:
       INTEGRATION_TESTS: 1
       NO_VITE_DEV: 1
       LIVESERVER_HOST: localhost
-      LIVESERVER_PORT: 8000
       PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
 
     steps:
@@ -150,24 +164,24 @@ jobs:
     - name: install hawc
       run: |
         uv sync --all-groups --all-packages
+    - name: get playwright version
+      id: playwright-version
+      run: |
+        echo "version=$(uv run playwright --version | awk '{print $2}')" >> $GITHUB_OUTPUT
+    - name: cache playwright browsers
+      id: playwright-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+    - name: install playwright browsers
+      if: steps.playwright-cache.outputs.cache-hit != 'true'
+      run: |
         uv run playwright install --with-deps chromium
-    # https://github.community/t/how-to-retry-a-failed-step-in-github-actions-workflow/125880
+    - name: install playwright system dependencies
+      if: steps.playwright-cache.outputs.cache-hit == 'true'
+      run: |
+        uv run playwright install-deps chromium
     - name: run integration tests
-      id: test
-      continue-on-error: true
       run: |
-        uv run py.test -v --block-network --allowed-hosts=127.0.0.1,::1 tests/integration/ -p no:xdist -p no:cov
-    - name: run integration tests (retry)
-      if: steps.test.outcome=='failure'
-      id: retry
-      continue-on-error: true
-      run: |
-        uv run py.test -v --block-network --allowed-hosts=127.0.0.1,::1 --lf tests/integration/ -p no:xdist -p no:cov
-    - name: set status
-      if: always()
-      run: |
-        if ${{ steps.test.outcome=='success' || steps.retry.outcome=='success' }}; then
-          echo success!
-        else
-          exit 1
-        fi
+        uv run py.test -v --block-network --allowed-hosts=127.0.0.1,::1 tests/integration/ -n auto --reruns 1 -p no:cov
