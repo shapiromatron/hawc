@@ -19,7 +19,7 @@ def build_response():
 
 @pytest.fixture
 def build_session():
-    """Factory building a`requests.Session` which replays outcomes instead of using a network."""
+    """Factory building a `requests.Session` which replays outcomes instead of using a network."""
 
     def factory(*outcomes) -> requests.Session:
         session = requests.Session()
