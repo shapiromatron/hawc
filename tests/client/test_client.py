@@ -19,6 +19,7 @@ from hawc.apps.summary.models import Visual
 from hawc_client import BaseClient, HawcClient, HawcClientException
 
 
+@pytest.mark.xdist_group(name="hawc_client")
 @pytest.mark.usefixtures("set_db_keys")
 class TestClient(LiveServerTestCase, TestCase):
     """
