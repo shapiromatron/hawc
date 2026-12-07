@@ -1,55 +1,26 @@
 import {describe, expect, it} from "bun:test";
 
+import {createCanvas} from "@napi-rs/canvas";
 import {render, screen, waitFor} from "@testing-library/react";
 import React from "react";
 
-// jQuery is a runtime global (not a dependency); stub the few methods used
-{
-    const wrap = el => ({
-        get: () => el,
-        width: () => 500,
-        empty() {
-            el.replaceChildren();
-            return this;
-        },
-        append(child) {
-            el.append(child.get ? child.get(0) : child);
-            return this;
-        },
-    });
-    window.$.impl = arg => wrap(typeof arg === "string" ? document.createElement("div") : arg);
-}
+import Wordcloud from "@/lit/ReferenceTreeBrowse/Wordcloud";
 
-// happy-dom doesn't implement canvas; d3-cloud only needs text metrics and pixel data, so each
-// word is "drawn" as a filled block in the center of the requested region
-const noop = () => {};
+// happy-dom doesn't perform layout
+Object.defineProperty(HTMLElement.prototype, "clientWidth", {get: () => 500});
+
+// happy-dom doesn't implement canvas; back it with @napi-rs/canvas,
+// which d3-cloud needs for text metrics and pixel data
 HTMLCanvasElement.prototype.getContext = function () {
-    return {
-        measureText: text => ({width: text.length * 8}),
-        getImageData: (x, y, w, h) => {
-            const data = new Uint8ClampedArray(w * h * 4);
-            for (let j = Math.floor(h / 4); j < Math.ceil((3 * h) / 4); j++) {
-                for (let i = Math.floor(w / 4); i < Math.ceil((3 * w) / 4); i++) {
-                    data[(j * w + i) * 4 + 3] = 255;
-                }
-            }
-            return {data};
-        },
-        clearRect: noop,
-        fillText: noop,
-        strokeText: noop,
-        fillRect: noop,
-        save: noop,
-        restore: noop,
-        translate: noop,
-        rotate: noop,
-        scale: noop,
-        setTransform: noop,
-    };
+    const canvas = createCanvas(1, 1);
+    for (const prop of ["width", "height"]) {
+        Object.defineProperty(this, prop, {
+            get: () => canvas[prop],
+            set: value => (canvas[prop] = value),
+        });
+    }
+    return canvas.getContext("2d");
 };
-
-// import after stubbing; the `$` module is evaluated on first import
-const {default: Wordcloud} = await import("../../../lit/ReferenceTreeBrowse/Wordcloud");
 
 const makeRefs = titles => titles.map(title => ({data: {title}}));
 
