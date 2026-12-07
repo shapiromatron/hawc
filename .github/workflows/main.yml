@@ -78,8 +78,8 @@ jobs:
         PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
       run: |
         echo "# Python coverage report (hawc_client tests)" >> $GITHUB_STEP_SUMMARY
-        uv run pytest tests/client --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
-        uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
+        uv run pytest tests/client --cov=client/hawc_client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
+        uv run coverage report --format=markdown -i --include='client/hawc_client/*' >> $GITHUB_STEP_SUMMARY || true
 
   frontend:
     name: frontend
