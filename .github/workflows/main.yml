@@ -62,10 +62,9 @@ jobs:
         DJANGO_CACHE_LOCATION: redis://localhost:6379/0
         PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
       run: |
-        uv run coverage run -m pytest -v --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
         echo "# Python coverage report" >> $GITHUB_STEP_SUMMARY
+        uv run pytest -n auto --dist=loadfile --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
         uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
-        uv run coverage html -d coverage -i
 
   frontend:
     name: frontend
