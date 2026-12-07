@@ -79,6 +79,7 @@ dev = [
   "pytest~=9.1",
   "pytest-django~=4.14",
   "pytest-xdist~=3.8",
+  "pytest-rerunfailures~=16.0",
   "pytest-cov~=7.1",
   "vcrpy==8.3",
   "pytest-recording==0.14",
