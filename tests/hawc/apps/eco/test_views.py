@@ -2,142 +2,202 @@ import time
 
 import pytest
 from django.urls import reverse
+from model_bakery import baker
 
 from hawc.apps.eco import models
 
-from ..test_utils import check_200, check_403, check_timespent, get_client, get_timespent
+from ..test_utils import check_timespent
+
+
+def design_data(eco_data, **kw):
+    vocab = eco_data.vocab
+    data = {
+        "name": "example eco design",
+        "design": vocab.design_type.id,
+        "study_setting": vocab.setting.id,
+        "countries": [eco_data.country.id],
+        "states": [],
+        "ecoregions": [vocab.ecoregion.id],
+        "habitats": [vocab.habitat.id],
+        "habitats_as_reported": "habitat here",
+        "climates": [vocab.climate.id],
+        "climates_as_reported": "climate here",
+    }
+    data.update(kw)
+    return data
 
 
 @pytest.mark.django_db
-def test_get_200():
-    client = get_client("pm")
-    urls = [
-        reverse("eco:term_list"),
-    ]
-    for url in urls:
-        check_200(client, url)
+class TestHeatmaps:
+    @pytest.mark.parametrize("name", ["eco:heatmap_study_design", "eco:heatmap_results"])
+    def test_permissions(self, eco_data, eco_roles, name, make_client):
+        url = reverse(name, args=(eco_data.assessment.id,))
+        assert make_client().get(url).status_code == 403
+        assert make_client(eco_roles.other).get(url).status_code == 403
+        for user in (eco_roles.reviewer, eco_roles.team, eco_roles.pm):
+            assert make_client(user).get(url).status_code == 200
 
 
 @pytest.mark.django_db
-class TestHeatmapStudyDesign:
-    def test_permission(self, db_keys):
-        url = reverse("eco:heatmap_study_design", args=(db_keys.study_working,))
-        client = get_client()
-        check_403(client, url)
+class TestResultFilterList:
+    def test_permissions(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:result_list", args=(eco_data.assessment.id,))
+        assert make_client().get(url).status_code == 403
+        assert make_client(eco_roles.other).get(url).status_code == 403
 
-    def test_success(self, db_keys):
-        url = reverse("eco:heatmap_study_design", args=(db_keys.study_working,))
-        client = get_client("pm")
-        check_200(client, url)
+    def test_list(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:result_list", args=(eco_data.assessment.id,))
+        resp = make_client(eco_roles.reviewer).get(url)
+        assert resp.status_code == 200
+        assert list(resp.context["object_list"]) == [eco_data.result]
 
+        resp = make_client(eco_roles.reviewer).get(url, {"search": "no-match"})
+        assert list(resp.context["object_list"]) == []
 
-@pytest.mark.django_db
-class TestHeatmapResult:
-    def test_permission(self, db_keys):
-        url = reverse("eco:heatmap_results", args=(db_keys.study_working,))
-        client = get_client()
-        check_403(client, url)
-
-    def test_success(self, db_keys):
-        url = reverse("eco:heatmap_results", args=(db_keys.study_working,))
-        client = get_client("pm")
-        check_200(client, url)
-
-
-@pytest.mark.django_db
-class TestResultView:
-    def test_permission(self, db_keys):
-        url = reverse("eco:result_list", args=(db_keys.study_working,))
-        client = get_client()
-        check_403(client, url)
-
-    def test_success(self, db_keys):
-        url = reverse("eco:result_list", args=(db_keys.study_working,))
-        client = get_client("pm")
-        response = check_200(client, url)
-        assert len(response.context["object_list"]) == 1
+    def test_unpublished_hidden_from_reviewers(self, eco_data, eco_roles, make_client):
+        eco_data.study.published = False
+        eco_data.study.save()
+        url = reverse("eco:result_list", args=(eco_data.assessment.id,))
+        assert list(make_client(eco_roles.reviewer).get(url).context["object_list"]) == []
+        assert len(make_client(eco_roles.team).get(url).context["object_list"]) == 1
 
 
 @pytest.mark.django_db
 class TestNestedTermList:
-    def test_query(self):
+    def test_query(self, eco_terms, make_client):
         url = reverse("eco:term_list")
-        client = get_client("pm")
+        client = make_client()
 
-        response = check_200(client, url + "?name__contains=zzz")
-        assert len(response.context["object_list"]) == 0
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert len(resp.context["object_list"]) == 3
 
-        response = check_200(client, url + "?name__contains=term")
-        assert len(response.context["object_list"]) == 1
+        resp = client.get(url, {"name__contains": "zzz"})
+        assert resp.status_code == 200
+        assert len(resp.context["object_list"]) == 0
+
+        resp = client.get(url, {"name__contains": "Chi"})
+        # matches include their ancestors
+        assert [obj.name for obj in resp.context["object_list"]] == ["Parent", "Child"]
+
+
+@pytest.mark.django_db
+class TestDesignViews:
+    def test_create(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design_create", args=(eco_data.study.id,))
+        client = make_client(eco_roles.team)
+        assert client.get(url).status_code == 200
+
+        n_designs = models.Design.objects.count()
+        resp = client.post(url, data=design_data(eco_data), follow=True)
+        assert resp.status_code == 200
+        assert models.Design.objects.count() == n_designs + 1
+        design = resp.context["object"]
+        assert design.name == "example eco design"
+        assert design.study == eco_data.study
+        assert resp.redirect_chain[-1][0] == design.get_update_url()
+        assert "eco/design_update.html" in [t.name for t in resp.templates]
+
+    def test_create_invalid(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design_create", args=(eco_data.study.id,))
+        n_designs = models.Design.objects.count()
+        resp = make_client(eco_roles.team).post(url, data={"name": "missing fields"})
+        assert resp.status_code == 200
+        assert models.Design.objects.count() == n_designs
+        assert resp.context["form"].errors
+
+    def test_update(self, eco_data, eco_roles, make_client):
+        url = eco_data.design.get_update_url()
+        client = make_client(eco_roles.pm)
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert list(resp.context["causes"]) == [eco_data.cause]
+        assert list(resp.context["effects"]) == [eco_data.effect]
+        assert list(resp.context["results"]) == [eco_data.result]
+
+        resp = client.post(url, data=design_data(eco_data, name="renamed"), follow=True)
+        assert resp.status_code == 200
+        assert "eco/design_detail.html" in [t.name for t in resp.templates]
+        eco_data.design.refresh_from_db()
+        assert eco_data.design.name == "renamed"
+
+    def test_detail(self, eco_data, eco_roles, make_client):
+        resp = make_client(eco_roles.reviewer).get(eco_data.design.get_absolute_url())
+        assert resp.status_code == 200
+        assert list(resp.context["causes"]) == [eco_data.cause]
+        assert list(resp.context["effects"]) == [eco_data.effect]
+        assert list(resp.context["results"]) == [eco_data.result]
+
+    def test_delete(self, eco_data, eco_roles, make_client):
+        url = eco_data.design.get_delete_url()
+        client = make_client(eco_roles.pm)
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert list(resp.context["results"]) == [eco_data.result]
+
+        resp = client.post(url)
+        assert resp.status_code == 302
+        assert resp.url == eco_data.study.get_absolute_url()
+        assert not models.Design.objects.filter(id=eco_data.design.id).exists()
+
+    def test_get_design_relations_scoped_to_design(self, eco_data, eco_roles, make_client):
+        other = baker.make(
+            "eco.Design",
+            study=eco_data.study,
+            design=eco_data.vocab.design_type,
+            study_setting=eco_data.vocab.setting,
+        )
+        resp = make_client(eco_roles.pm).get(other.get_absolute_url())
+        assert list(resp.context["results"]) == []
 
 
 @pytest.mark.django_db
 class TestTimeSpentEditing:
-    def _valid_design(self):
-        return {
-            "name": "example eco design",
-            "design": "1",
-            "study_setting": "6",
-            "countries": ["2"],
-            "states": [],
-            "ecoregions": ["110"],
-            "habitats": ["12"],
-            "habitats_as_reported": "habitat here",
-            "climates": ["103"],
-            "climates_as_reported": "climate here",
-        }
-
-    def _valid_cause(self):
+    def _valid_cause(self, eco_data):
         return {
             "cause-new-name": "Total N",
-            "cause-new-term": 1,
+            "cause-new-term": eco_data.terms.child.id,
             "cause-new-level": "0.054-12.4",
             "cause-new-level_units": "mg/L",
             "cause-new-duration": "NA",
         }
 
-    # check that TestTimeSpentEditing is captured for this app
-    def test_design(self, db_keys):
-        client = get_client("team")
-        latest = get_timespent()
+    # check that time spent editing is captured for this app
+    def test_design(self, eco_data, eco_roles, make_client):
+        client = make_client(eco_roles.team)
         htmx_headers = {"hx-request": "true"}
 
-        # check DesignCreate
-        assert not isinstance(latest.content_object, models.Design)
-        url = reverse("eco:design_create", args=(db_keys.study_working,))
+        # DesignCreate
+        url = reverse("eco:design_create", args=(eco_data.study.id,))
         client.get(url)
         time.sleep(0.05)
-        resp = client.post(url, data=self._valid_design(), follow=True)
+        resp = client.post(url, data=design_data(eco_data), follow=True)
         assert resp.status_code == 200
         design = resp.context["object"]
-        latest = check_timespent(design)
-        seconds = latest.seconds
+        seconds = check_timespent(design).seconds
 
-        # check DesignViewSet update
+        # DesignViewSet update
         url = reverse("eco:design-htmx", args=(design.id, "update"))
-        resp = client.get(url, headers=htmx_headers)
+        client.get(url, headers=htmx_headers)
         time.sleep(0.05)
-        resp = client.post(url, data=self._valid_design(), headers=htmx_headers)
+        resp = client.post(url, data=design_data(eco_data), headers=htmx_headers)
         assert resp.status_code == 200
-        latest = check_timespent(design)
-        assert latest.seconds > seconds
+        assert check_timespent(design).seconds > seconds
 
-        # check DesignChildViewSet create
+        # DesignChildViewSet create
         url = reverse("eco:cause-htmx", args=(design.id, "create"))
-        client.get(url)
+        client.get(url, headers=htmx_headers)
         time.sleep(0.05)
-        resp = client.post(url, data=self._valid_cause(), headers=htmx_headers)
+        resp = client.post(url, data=self._valid_cause(eco_data), headers=htmx_headers)
         assert resp.status_code == 200
         cause = resp.context["object"]
-        latest = check_timespent(cause)
-        seconds = latest.seconds
+        seconds = check_timespent(cause).seconds
 
-        # check DesignChildViewSet update
+        # DesignChildViewSet update
         url = reverse("eco:cause-htmx", args=(cause.id, "update"))
-        resp = client.get(url, headers=htmx_headers)
+        client.get(url, headers=htmx_headers)
         time.sleep(0.05)
-        data = {v.replace("new", str(cause.id)): k for v, k in self._valid_cause().items()}
+        data = {k.replace("new", str(cause.id)): v for k, v in self._valid_cause(eco_data).items()}
         resp = client.post(url, data=data, headers=htmx_headers)
         assert resp.status_code == 200
-        latest = check_timespent(cause)
-        assert latest.seconds > seconds
+        assert check_timespent(cause).seconds > seconds
