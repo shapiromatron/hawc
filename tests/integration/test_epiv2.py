@@ -2,17 +2,29 @@ import re
 
 from playwright.sync_api import expect
 
-from .common import PlaywrightTestCase
+from hawc.apps.study.models import Study
+
+from ..hawc.apps.epiv2.data import build_epiv2_data
+from .common import PlaywrightTestCase, run_committed
+
+
+def create_epiv2_data() -> int:
+    """Create an epiv2 design with child objects on the fixture study.
+
+    The database is flushed and reloaded at the start of each test session, so no cleanup needed.
+    """
+    return build_epiv2_data(study=Study.objects.get(id=1)).design.id
 
 
 class TestEpiV2(PlaywrightTestCase):
     def test_epiv2(self):
         page = self.page
+        design_id = run_committed(create_epiv2_data)
         page.goto(self.live_server_url)
 
         # /design/:id/
         self.login_and_goto_url(
-            page, f"{self.live_server_url}/epidemiology/design/1/", "pm@hawcproject.org"
+            page, f"{self.live_server_url}/epidemiology/design/{design_id}/", "pm@hawcproject.org"
         )
 
         # Check that all tables are visible on detail page
@@ -55,10 +67,10 @@ class TestEpiV2(PlaywrightTestCase):
         assert resp.value.ok is True
 
         with page.expect_response(re.compile(r"/epidemiology/chemical/\d+/clone/")) as resp:
-            page.locator("#chemical-clone").nth(2).click()
+            page.locator("#chemical-clone").nth(1).click()
         assert resp.value.ok is True
 
-        page.locator("#chemical-delete").nth(3).click()
+        page.locator("#chemical-delete").nth(2).click()
         with page.expect_response(re.compile(r"/epidemiology/chemical/\d+/delete/")) as resp:
             page.locator("#chemical-confirm-del").click()
         assert resp.value.ok is True
@@ -101,10 +113,10 @@ class TestEpiV2(PlaywrightTestCase):
         assert resp.value.ok is True
 
         with page.expect_response(re.compile(r"/epidemiology/exposurelevel/\d+/clone/")) as resp:
-            page.locator("#exposurelevel-clone").nth(2).click()
+            page.locator("#exposurelevel-clone").nth(1).click()
         assert resp.value.ok is True
 
-        page.locator("#exposurelevel-delete").nth(3).click()
+        page.locator("#exposurelevel-delete").nth(2).click()
         with page.expect_response(re.compile(r"/epidemiology/exposurelevel/\d+/delete/")) as resp:
             page.locator("#exposurelevel-confirm-del").click()
         assert resp.value.ok is True
@@ -117,8 +129,10 @@ class TestEpiV2(PlaywrightTestCase):
         page.locator('select[name="outcome-new-system"]').select_option("IM")
         page.locator('select[name="outcome-new-effect"]+span.select2-container').click()
         page.locator('input[role="searchbox"]').fill("asthma 2")
+        page.locator('input[role="searchbox"]').press("Enter")
         page.locator('select[name="outcome-new-endpoint"]+span.select2-container').click()
         page.locator('input[role="searchbox"]').fill("asthma within previous 10 years")
+        page.locator('input[role="searchbox"]').press("Enter")
 
         # for some reason, issues using `click()`; fallback to keyboard operations
         btn = page.locator("#outcome-save")
