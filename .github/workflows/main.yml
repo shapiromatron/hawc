@@ -53,7 +53,7 @@ jobs:
     - name: lint-html
       run: |
         uv run poe lint-html
-    - name: test
+    - name: test (hawc)
       env:
         DJANGO_DB_NAME: hawc
         DJANGO_DB_USER: hawc
@@ -62,8 +62,20 @@ jobs:
         DJANGO_CACHE_LOCATION: redis://localhost:6379/0
         PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
       run: |
-        echo "# Python coverage report" >> $GITHUB_STEP_SUMMARY
-        uv run pytest -n auto --dist=loadfile --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
+        echo "# Python coverage report (hawc tests)" >> $GITHUB_STEP_SUMMARY
+        uv run pytest tests/hawc -n auto --dist=loadfile --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
+        uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
+    - name: test (hawc_client)
+      env:
+        DJANGO_DB_NAME: hawc
+        DJANGO_DB_USER: hawc
+        DJANGO_DB_PW: password
+        DJANGO_DB_HOST: localhost
+        DJANGO_CACHE_LOCATION: redis://localhost:6379/0
+        PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
+      run: |
+        echo "# Python coverage report (hawc_client tests)" >> $GITHUB_STEP_SUMMARY
+        uv run pytest tests/client --cov=hawc --cov=client --cov-report= --cov-fail-under=0 --block-network --allowed-hosts=127.0.0.1,::1 --record-mode=none
         uv run coverage report --format=markdown -i >> $GITHUB_STEP_SUMMARY || true
 
   frontend:
