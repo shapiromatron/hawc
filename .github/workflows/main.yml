@@ -16,7 +16,7 @@ on:
 jobs:
   backend:
     name: backend
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     services:
       postgres:
@@ -69,7 +69,7 @@ jobs:
 
   frontend:
     name: frontend
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
     - uses: actions/checkout@v7
     - uses: oven-sh/setup-bun@v2
@@ -85,9 +85,9 @@ jobs:
       run: |
         bun run --cwd ./frontend test
 
-  build:
-    name: build
-    runs-on: ubuntu-24.04
+  build-js:
+    name: build-js
+    runs-on: ubuntu-26.04
     steps:
     - uses: actions/checkout@v7
     - uses: oven-sh/setup-bun@v2
@@ -108,8 +108,8 @@ jobs:
 
   integration:
     name: integration
-    needs: [build]
-    runs-on: ubuntu-24.04
+    needs: [build-js]
+    runs-on: ubuntu-26.04
 
     services:
       postgres:
