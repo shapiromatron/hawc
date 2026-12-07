@@ -5,6 +5,10 @@ import {plugins} from "./plugins";
 
 GlobalRegistrator.register();
 
+// tell React it is running in a test environment so `act(...)` works without warnings
+// https://react.dev/reference/react/act
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
 // jQuery is a page global in the browser and modules capture it when first imported. Bun shares
 // loaded modules between test files, so define one stable `$` here that tests configure
 // (via `$.impl`) instead of replacing it.
