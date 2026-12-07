@@ -83,23 +83,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v7
-    - uses: actions/setup-node@v7
+    - uses: oven-sh/setup-bun@v2
       with:
-        node-version: 24
-        cache: 'yarn'
-        cache-dependency-path: 'frontend/yarn.lock'
+        bun-version: 1.4.5
     - name: install
       run: |
-        yarn --cwd ./frontend install --frozen-lockfile
+        bun install --cwd ./frontend --frozen-lockfile
     - name: lint
       run: |
-        yarn --cwd ./frontend run lint
+        bun run --cwd ./frontend lint
     - name: test
       run: |
-        yarn --cwd ./frontend run test
+        bun run --cwd ./frontend test
     - name: build for integration tests
       run: |
-        yarn --cwd ./frontend run build
+        bun run --cwd ./frontend build
     - name: Upload js build
       uses: actions/upload-artifact@v7
       with:

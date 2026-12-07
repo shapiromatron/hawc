@@ -1,7 +1,6 @@
+import $ from "$";
 import * as d3 from "d3";
 import {configure} from "mobx";
-
-import $ from "$";
 
 import checkSession from "./utils/checkSession";
 import Quillify from "./utils/Quillify";

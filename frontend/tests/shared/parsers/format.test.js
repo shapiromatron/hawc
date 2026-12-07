@@ -1,4 +1,6 @@
 import assert from "assert";
+import {describe, it} from "bun:test";
+
 import {parse} from "@/shared/parsers/format";
 
 const obj = {one: 1, two: "two", three: "", four: null, float: 123.123456},

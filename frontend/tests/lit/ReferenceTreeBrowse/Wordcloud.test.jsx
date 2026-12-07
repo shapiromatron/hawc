@@ -1,25 +1,26 @@
+import {describe, expect, it} from "bun:test";
+
+import {createCanvas} from "@napi-rs/canvas";
 import {render, screen, waitFor} from "@testing-library/react";
 import React from "react";
-import {describe, expect, it, vi} from "vitest";
 
-import Wordcloud from "../../../lit/ReferenceTreeBrowse/Wordcloud";
+import Wordcloud from "@/lit/ReferenceTreeBrowse/Wordcloud";
 
-// jQuery is a runtime global (not a dependency); stub the few methods used
-vi.hoisted(() => {
-    const wrap = el => ({
-        get: () => el,
-        width: () => 500,
-        empty() {
-            el.replaceChildren();
-            return this;
-        },
-        append(child) {
-            el.append(child.get ? child.get(0) : child);
-            return this;
-        },
-    });
-    window.$ = arg => wrap(typeof arg === "string" ? document.createElement("div") : arg);
-});
+// happy-dom doesn't perform layout
+Object.defineProperty(HTMLElement.prototype, "clientWidth", {get: () => 500});
+
+// happy-dom doesn't implement canvas; back it with @napi-rs/canvas,
+// which d3-cloud needs for text metrics and pixel data
+HTMLCanvasElement.prototype.getContext = function () {
+    const canvas = createCanvas(1, 1);
+    for (const prop of ["width", "height"]) {
+        Object.defineProperty(this, prop, {
+            get: () => canvas[prop],
+            set: value => (canvas[prop] = value),
+        });
+    }
+    return canvas.getContext("2d");
+};
 
 const makeRefs = titles => titles.map(title => ({data: {title}}));
 

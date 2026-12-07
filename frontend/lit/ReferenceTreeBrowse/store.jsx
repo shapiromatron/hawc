@@ -1,7 +1,7 @@
+import $ from "$";
 import {action, autorun, computed, makeObservable, observable} from "mobx";
 
 import h from "@/shared/utils/helpers";
-import $ from "$";
 
 import {sortReferences} from "../constants";
 import Reference from "../Reference";
