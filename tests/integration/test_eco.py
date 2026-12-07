@@ -1,17 +1,64 @@
 import re
 
+from model_bakery import baker
 from playwright.sync_api import expect
 
-from .common import PlaywrightTestCase
+from hawc.apps.eco import constants, models
+from hawc.apps.epi.models import Country
+
+from .common import PlaywrightTestCase, run_committed
+
+
+def create_eco_data() -> int:
+    """Create an eco design with a cause, effect, and result on the fixture study.
+
+    The database is flushed and reloaded at the start of each test session, so no cleanup needed.
+    """
+    V = constants.VocabCategories
+    vocab = lambda category, value: baker.make(  # noqa: E731
+        "eco.Vocab", category=category, value=value
+    )
+    term = models.NestedTerm.add_root(name="term")
+    bio_org = vocab(V.BIO_ORG, "Ecosystem")
+    design = baker.make(
+        "eco.Design",
+        study_id=1,
+        name="example eco design",
+        design=vocab(V.TYPE, "Observational/gradient"),
+        study_setting=vocab(V.SETTING, "Field"),
+        countries=[Country.objects.first()],
+        habitats=[vocab(V.HABITAT, "Terrestrial")],
+        climates=[vocab(V.CLIMATE, "Temperate")],
+    )
+    cause = baker.make(
+        "eco.Cause", study_id=1, name="cause", term=term, biological_organization=bio_org
+    )
+    effect = baker.make(
+        "eco.Effect", study_id=1, name="effect", term=term, biological_organization=bio_org
+    )
+    baker.make(
+        "eco.Result",
+        design=design,
+        cause=cause,
+        effect=effect,
+        relationship_direction=constants.ChangeTrajectory.INCREASE,
+        modifying_factors="one",
+        variability=vocab(V.RESPONSE_VARIABILITY, "95% CI"),
+        statistical_sig_type=vocab(V.STATISTICAL, "P-value"),
+    )
+    return design.id
 
 
 class TestEco(PlaywrightTestCase):
     def test_eco(self):
         page = self.page
+        design_id = run_committed(create_eco_data)
         page.goto(self.live_server_url)
 
-        # /study-population/:id/
-        self.login_and_goto_url(page, f"{self.live_server_url}/eco/design/1/", "pm@hawcproject.org")
+        # /eco/design/:id/
+        self.login_and_goto_url(
+            page, f"{self.live_server_url}/eco/design/{design_id}/", "pm@hawcproject.org"
+        )
 
         # Check that all tables are visible on detail page
         expect(page.locator("text=Causes")).to_be_visible()
@@ -21,6 +68,9 @@ class TestEco(PlaywrightTestCase):
         # Go to Update page
         page.locator("text=Actions").click()
         page.locator('a:has-text("Update")').click()
+
+        # JS (htmx) must be initialized before interacting with the page
+        page.wait_for_load_state("networkidle")
 
         # Update study design
         with page.expect_response(re.compile(r"/eco/designv2/\d+/update/")) as resp:
@@ -82,8 +132,10 @@ class TestEco(PlaywrightTestCase):
         page.locator('select[name="result-new-relationship_direction"]').select_option("0")
         page.locator('input[name="result-new-modifying_factors"]').click()
         page.locator('input[name="result-new-modifying_factors"]').fill("none")
-        page.locator('select[name="result-new-variability"]').select_option("94")
-        page.locator('select[name="result-new-statistical_sig_type"]').select_option("99")
+        page.locator('select[name="result-new-variability"]').select_option(label="95% CI")
+        page.locator('select[name="result-new-statistical_sig_type"]').select_option(
+            label="P-value"
+        )
         page.locator("#result-save").click()
         expect(page.locator('span:has-text("none")')).to_be_visible()
         # clone result
