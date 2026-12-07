@@ -97,7 +97,9 @@ jobs:
         bun run --cwd ./frontend lint
     - name: test
       run: |
-        bun run --cwd ./frontend test
+        echo "# JavaScript coverage report" >> $GITHUB_STEP_SUMMARY
+        bun run --cwd ./frontend test --coverage 2>&1 | tee coverage.txt
+        awk -F'|' '/^-+\|/ {next} NF>=4 {gsub(/^ +| +$/,"",$1); gsub(/ /,"",$2); gsub(/ /,"",$3); print "| " $1 " | " $2 " | " $3 " |"; if (!h++) print "|---|---:|---:|"}' coverage.txt >> $GITHUB_STEP_SUMMARY
 
   build-js:
     name: build-js
