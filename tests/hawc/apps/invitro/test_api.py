@@ -344,6 +344,14 @@ class TestIVEndpointViewSet:
         assert response.status_code == 400
         assert "LOEL" in response.data
 
+        # on update, supplied groups and benchmarks must be complete records
+        response = client.patch(detail_url, {"groups": [{}]}, format="json")
+        assert response.status_code == 400
+        assert "dose" in response.data["groups"][0]
+        response = client.patch(detail_url, {"benchmarks": [{"benchmark": "IC50"}]}, format="json")
+        assert response.status_code == 400
+        assert "value" in response.data["benchmarks"][0]
+
         # the experiment cannot change
         other_experiment = create(
             client,
@@ -412,6 +420,15 @@ class TestIVEndpointViewSet:
         assert instance.groups.count() == 3
         assert instance.benchmarks.count() == 1
 
+        # resubmitting groups keeps their IDs, which visualizations refer to, and resets
+        # fields left out
+        group_ids = list(instance.groups.values_list("id", flat=True))
+        groups = [{key: group[key] for key in ("dose", "n")} for group in data["groups"]]
+        response = client.patch(url, {"groups": groups}, format="json")
+        assert response.status_code == 200, response.data
+        assert list(instance.groups.values_list("id", flat=True)) == group_ids
+        assert list(instance.groups.values_list("response", flat=True)) == [None, None, None]
+
         # supplying children on update replaces them
         response = client.patch(
             url,
@@ -425,7 +442,9 @@ class TestIVEndpointViewSet:
             format="json",
         )
         assert response.status_code == 200, response.data
-        assert list(instance.groups.values_list("dose_group_id", "dose")) == [(0, 5.0)]
+        assert list(instance.groups.values_list("id", "dose_group_id", "dose")) == [
+            (group_ids[0], 0, 5.0)
+        ]
         assert instance.benchmarks.count() == 0
         assert list(instance.effects.values_list("name", flat=True)) == ["tag2"]
 

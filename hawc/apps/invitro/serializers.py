@@ -1,4 +1,5 @@
 import json
+from typing import ClassVar
 
 from django.db import transaction
 from rest_framework import serializers
@@ -181,10 +182,12 @@ class FixedParentMixin:
     parent would break the same-study links between in vitro records.
     """
 
-    parent_field = "study"
+    parent_field: ClassVar[str]
 
     def validate(self, data):
-        field = self.parent_field
+        field = getattr(self, "parent_field", None)
+        if field is None:
+            raise NotImplementedError(f"{type(self).__name__} must define parent_field")
         if self.instance is not None and field in data:
             if data[field] != getattr(self.instance, field):
                 raise serializers.ValidationError({field: "Cannot be changed after creation."})
@@ -192,18 +195,24 @@ class FixedParentMixin:
 
 
 class IVChemicalWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    parent_field = "study"
+
     class Meta:
         model = models.IVChemical
         fields = "__all__"
 
 
 class IVCellTypeWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    parent_field = "study"
+
     class Meta:
         model = models.IVCellType
         fields = "__all__"
 
 
 class IVExperimentWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    parent_field = "study"
+
     def validate(self, data):
         data = super().validate(data)
         study = data.get("study", getattr(self.instance, "study", None))
@@ -236,7 +245,8 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
 
     Dose groups are numbered by their order in the payload, starting at zero, as in the web
     form; NOEL and LOEL refer to those numbers. Supplying `groups` or `benchmarks` on an update
-    replaces the existing ones.
+    replaces the existing ones; dose groups keep their database IDs by position, so saved
+    visualization settings that refer to them still apply.
     """
 
     parent_field = "experiment"
@@ -245,6 +255,20 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
     effects = RelatedEffectTagSerializer(required=False, many=True)
     groups = IVEndpointGroupWriteSerializer(required=False, many=True)
     benchmarks = IVBenchmarkWriteSerializer(required=False, many=True)
+
+    def _validate_complete(self, name, serializer_class, value):
+        # a PATCH skips required fields of nested records too, but these lists replace records
+        if self.partial:
+            nested = serializer_class(data=self.initial_data.get(name), many=True)
+            if not nested.is_valid():
+                raise serializers.ValidationError(nested.errors)
+        return value
+
+    def validate_groups(self, value):
+        return self._validate_complete("groups", IVEndpointGroupWriteSerializer, value)
+
+    def validate_benchmarks(self, value):
+        return self._validate_complete("benchmarks", IVBenchmarkWriteSerializer, value)
 
     def validate(self, data):
         data = super().validate(data)
@@ -287,11 +311,16 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
 
     def _save_children(self, instance, groups, benchmarks):
         if groups is not None:
-            instance.groups.all().delete()
-            for dose_group_id, group in enumerate(groups):
-                models.IVEndpointGroup.objects.create(
-                    endpoint=instance, dose_group_id=dose_group_id, **group
+            existing = {group.dose_group_id: group for group in instance.groups.all()}
+            for dose_group_id, data in enumerate(groups):
+                group = models.IVEndpointGroup(
+                    endpoint=instance, dose_group_id=dose_group_id, **data
                 )
+                if previous := existing.pop(dose_group_id, None):
+                    # overwrite every field, but keep the ID that visualizations refer to
+                    group.id = previous.id
+                group.save()
+            instance.groups.filter(id__in=[group.id for group in existing.values()]).delete()
         if benchmarks is not None:
             instance.benchmarks.all().delete()
             for benchmark in benchmarks:

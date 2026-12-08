@@ -60,8 +60,7 @@ class StudyEditPermissionsCheckMixin(EditPermissionsCheckMixin):
     """
 
     def check_study_editable(self, obj):
-        # endpoints have no get_study; their study is the experiment's
-        study = obj.experiment.study if isinstance(obj, models.IVEndpoint) else obj.get_study()
+        study = obj.get_study()
         if not study.user_can_edit_study(study.assessment, self.request.user):
             raise PermissionDenied()
 
