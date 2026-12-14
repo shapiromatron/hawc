@@ -1,5 +1,6 @@
 import json
 
+from django.db import transaction
 from rest_framework import serializers
 
 from ..assessment.api.serializers import AssessmentRootedSerializer
@@ -170,3 +171,154 @@ class IVChemicalCleanupFieldsSerializer(DynamicFieldsMixin, serializers.ModelSer
 
 
 SerializerHelper.add_serializer(models.IVEndpoint, IVEndpointSerializer)
+
+
+class FixedParentMixin:
+    """
+    Reject changes to the parent field on update.
+
+    The web forms take the parent from the URL and never change it; moving a record to another
+    parent would break the same-study links between in vitro records.
+    """
+
+    parent_field = "study"
+
+    def validate(self, data):
+        field = self.parent_field
+        if self.instance is not None and field in data:
+            if data[field] != getattr(self.instance, field):
+                raise serializers.ValidationError({field: "Cannot be changed after creation."})
+        return super().validate(data)
+
+
+class IVChemicalWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    class Meta:
+        model = models.IVChemical
+        fields = "__all__"
+
+
+class IVCellTypeWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    class Meta:
+        model = models.IVCellType
+        fields = "__all__"
+
+
+class IVExperimentWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    def validate(self, data):
+        data = super().validate(data)
+        study = data.get("study", getattr(self.instance, "study", None))
+        cell_type = data.get("cell_type", getattr(self.instance, "cell_type", None))
+        if cell_type and study and cell_type.study_id != study.id:
+            raise serializers.ValidationError({"cell_type": "Cell type must belong to the study."})
+        return data
+
+    class Meta:
+        model = models.IVExperiment
+        fields = "__all__"
+
+
+class IVEndpointGroupWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.IVEndpointGroup
+        exclude = ("endpoint",)
+        read_only_fields = ("dose_group_id",)
+
+
+class IVBenchmarkWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.IVBenchmark
+        exclude = ("endpoint",)
+
+
+class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+    """
+    Create or update an endpoint with its dose groups and benchmarks.
+
+    Dose groups are numbered by their order in the payload, starting at zero, as in the web
+    form; NOEL and LOEL refer to those numbers. Supplying `groups` or `benchmarks` on an update
+    replaces the existing ones.
+    """
+
+    parent_field = "experiment"
+
+    assessment = serializers.PrimaryKeyRelatedField(read_only=True)
+    effects = RelatedEffectTagSerializer(required=False, many=True)
+    groups = IVEndpointGroupWriteSerializer(required=False, many=True)
+    benchmarks = IVBenchmarkWriteSerializer(required=False, many=True)
+
+    def validate(self, data):
+        data = super().validate(data)
+        experiment = data.get("experiment", getattr(self.instance, "experiment", None))
+        chemical = data.get("chemical", getattr(self.instance, "chemical", None))
+        if chemical and experiment and chemical.study_id != experiment.study_id:
+            raise serializers.ValidationError(
+                {"chemical": "Chemical must belong to the experiment's study."}
+            )
+
+        category = data.get("category")
+        if category is not None:
+            categories = models.IVEndpointCategory.get_assessment_qs(experiment.study.assessment_id)
+            if not categories.filter(id=category.id).exists():
+                raise serializers.ValidationError(
+                    {"category": "Category must belong to the experiment's assessment."}
+                )
+
+        if "additional_fields" in data:
+            try:
+                json.loads(data["additional_fields"])
+            except ValueError as err:
+                raise serializers.ValidationError(
+                    {"additional_fields": "Must be valid JSON."}
+                ) from err
+
+        if "groups" in data:
+            num_groups = len(data["groups"])
+        elif self.instance:
+            num_groups = self.instance.groups.count()
+        else:
+            num_groups = 0
+        valid_ids = list(range(num_groups))
+        for field in ("NOEL", "LOEL"):
+            value = data.get(field, getattr(self.instance, field, -999))
+            if value != -999 and value not in valid_ids:
+                raise serializers.ValidationError({field: f"Must be -999 or in {valid_ids}."})
+
+        return data
+
+    def _save_children(self, instance, groups, benchmarks):
+        if groups is not None:
+            instance.groups.all().delete()
+            for dose_group_id, group in enumerate(groups):
+                models.IVEndpointGroup.objects.create(
+                    endpoint=instance, dose_group_id=dose_group_id, **group
+                )
+        if benchmarks is not None:
+            instance.benchmarks.all().delete()
+            for benchmark in benchmarks:
+                models.IVBenchmark.objects.create(endpoint=instance, **benchmark)
+
+    @transaction.atomic
+    def create(self, validated_data):
+        groups = validated_data.pop("groups", [])
+        benchmarks = validated_data.pop("benchmarks", [])
+        effects = validated_data.pop("effects", [])
+        validated_data["assessment"] = validated_data["experiment"].study.assessment
+        instance = models.IVEndpoint.objects.create(**validated_data)
+        self._save_children(instance, groups, benchmarks)
+        instance.effects.set(effects)
+        return instance
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        groups = validated_data.pop("groups", None)
+        benchmarks = validated_data.pop("benchmarks", None)
+        effects = validated_data.pop("effects", None)
+        instance = super().update(instance, validated_data)
+        self._save_children(instance, groups, benchmarks)
+        if effects is not None:
+            instance.effects.set(effects)
+        return instance
+
+    class Meta:
+        model = models.IVEndpoint
+        fields = "__all__"

@@ -1,14 +1,17 @@
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from ..assessment.api import (
+    AssessmentEditViewSet,
     AssessmentRootedTagTreeViewSet,
-    AssessmentViewSet,
     BaseAssessmentViewSet,
     CleanupFieldsBaseViewSet,
+    EditPermissionsCheckMixin,
 )
 from ..assessment.constants import AssessmentViewSetPermissions
 from ..assessment.models import Assessment
+from ..common.api import ReadWriteSerializerMixin
 from ..common.api.utils import get_published_only
 from ..common.renderers import PandasRenderers
 from ..common.serializers import ExportQuerySerializer, UnusedSerializer
@@ -48,22 +51,53 @@ class IVAssessmentViewSet(BaseAssessmentViewSet):
         return Response(exporter.build_export())
 
 
-class IVChemical(AssessmentViewSet):
+class StudyEditPermissionsCheckMixin(EditPermissionsCheckMixin):
+    """
+    Also deny writes to locked studies, as the in vitro web views do.
+
+    `EditPermissionsCheckMixin` checks assessment-level permissions only; a team member could
+    otherwise edit a study that a project manager has locked.
+    """
+
+    def check_study_editable(self, obj):
+        # endpoints have no get_study; their study is the experiment's
+        study = obj.experiment.study if isinstance(obj, models.IVEndpoint) else obj.get_study()
+        if not study.user_can_edit_study(study.assessment, self.request.user):
+            raise PermissionDenied()
+
+    def get_object_checks(self, serializer):
+        objects = super().get_object_checks(serializer)
+        for obj in objects:
+            self.check_study_editable(obj)
+        return objects
+
+    def perform_destroy(self, instance):
+        self.check_study_editable(instance)
+        super().perform_destroy(instance)
+
+
+class IVChemical(ReadWriteSerializerMixin, StudyEditPermissionsCheckMixin, AssessmentEditViewSet):
+    edit_check_keys = ["study"]
     assessment_filter_args = "study__assessment"
     model = models.IVChemical
-    serializer_class = serializers.IVChemicalSerializer
+    read_serializer_class = serializers.IVChemicalSerializer
+    write_serializer_class = serializers.IVChemicalWriteSerializer
 
 
-class IVCellType(AssessmentViewSet):
+class IVCellType(ReadWriteSerializerMixin, StudyEditPermissionsCheckMixin, AssessmentEditViewSet):
+    edit_check_keys = ["study"]
     assessment_filter_args = "study__assessment"
     model = models.IVCellType
-    serializer_class = serializers.IVCellTypeSerializer
+    read_serializer_class = serializers.IVCellTypeSerializer
+    write_serializer_class = serializers.IVCellTypeWriteSerializer
 
 
-class IVExperiment(AssessmentViewSet):
+class IVExperiment(ReadWriteSerializerMixin, StudyEditPermissionsCheckMixin, AssessmentEditViewSet):
+    edit_check_keys = ["study"]
     assessment_filter_args = "study__assessment"
     model = models.IVExperiment
-    serializer_class = serializers.IVExperimentSerializerFull
+    read_serializer_class = serializers.IVExperimentSerializerFull
+    write_serializer_class = serializers.IVExperimentWriteSerializer
 
 
 class IVEndpointCategory(AssessmentRootedTagTreeViewSet):
@@ -71,10 +105,12 @@ class IVEndpointCategory(AssessmentRootedTagTreeViewSet):
     serializer_class = serializers.IVEndpointCategorySerializer
 
 
-class IVEndpoint(AssessmentViewSet):
+class IVEndpoint(ReadWriteSerializerMixin, StudyEditPermissionsCheckMixin, AssessmentEditViewSet):
+    edit_check_keys = ["experiment"]
     assessment_filter_args = "assessment"
     model = models.IVEndpoint
-    serializer_class = serializers.IVEndpointSerializer
+    read_serializer_class = serializers.IVEndpointSerializer
+    write_serializer_class = serializers.IVEndpointWriteSerializer
 
 
 class IVEndpointCleanup(CleanupFieldsBaseViewSet):
