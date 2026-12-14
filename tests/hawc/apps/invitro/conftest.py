@@ -12,8 +12,14 @@ from .data import build_invitro_data
 
 
 @pytest.fixture(autouse=True)
-def clear_cache():
+def clear_cache(settings):
     """Serialized endpoints and category trees are cached; don't leak between tests."""
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "invitro-tests",
+        }
+    }
     cache.clear()
 
 

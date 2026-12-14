@@ -20,7 +20,7 @@ def other(iv_data):
 @pytest.mark.django_db
 class TestAutocompletes:
     @pytest.mark.parametrize(
-        ("klass", "attr", "q"),
+        ("cls", "attr", "q"),
         [
             (autocomplete.IVChemicalAutocomplete, "chemical", "bisphenol"),
             (autocomplete.IVCellTypeAutocomplete, "cell_type", "hela"),
@@ -28,12 +28,12 @@ class TestAutocompletes:
             (autocomplete.IVEndpointAutocomplete, "endpoint", "viability"),
         ],
     )
-    def test_filtered_by_assessment(self, iv_data, other, make_client, klass, attr, q):
+    def test_filtered_by_assessment(self, iv_data, other, make_client, cls, attr, q):
         client = make_client()
-        url = klass.url(q=q, **{klass.filter_fields[0]: iv_data.assessment.id})
+        url = cls.url(q=q, **{cls.filter_fields[0]: iv_data.assessment.id})
         assert [r["id"] for r in _results(client.get(url))] == [str(getattr(iv_data, attr).id)]
 
-        url = klass.url(q=q, **{klass.filter_fields[0]: other.assessment.id})
+        url = cls.url(q=q, **{cls.filter_fields[0]: other.assessment.id})
         assert [r["id"] for r in _results(client.get(url))] == [str(getattr(other, attr).id)]
 
     def test_no_match(self, iv_data, make_client):
