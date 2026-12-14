@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-from django.core.cache import cache
 from django.test import Client
 from model_bakery import baker
 from rest_framework.test import APIClient
@@ -9,18 +8,6 @@ from rest_framework.test import APIClient
 from hawc.apps.invitro import serializers  # noqa: F401
 
 from .data import build_invitro_data
-
-
-@pytest.fixture(autouse=True)
-def clear_cache(settings):
-    """Serialized endpoints and category trees are cached; don't leak between tests."""
-    settings.CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "invitro-tests",
-        }
-    }
-    cache.clear()
 
 
 @pytest.fixture

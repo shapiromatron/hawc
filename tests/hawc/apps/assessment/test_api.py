@@ -1,5 +1,4 @@
 import pytest
-from django.conf import settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -7,10 +6,6 @@ from hawc.apps.assessment import constants
 from hawc.apps.assessment.models import DSSTox
 
 from ..test_utils import get_client
-
-
-def has_redis():
-    return "RedisCache" in settings.CACHES["default"]["BACKEND"]
 
 
 @pytest.mark.django_db

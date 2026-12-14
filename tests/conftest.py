@@ -7,6 +7,7 @@ import pytest
 import requests
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection, connections
 from requests.adapters import HTTPAdapter
@@ -78,6 +79,38 @@ def test_db(request, django_db_blocker):
         with connections["default"].cursor() as cursor:
             # since we skip migrations, apply lit.0015_unaccent manually
             cursor.execute("CREATE EXTENSION IF NOT EXISTS unaccent;")
+
+
+@pytest.fixture(autouse=True)
+def clear_cache():
+    """Cached data is process-wide and isn't rolled back with the database; don't leak it."""
+    cache.clear()
+
+
+@pytest.fixture
+def redis_cache(settings):
+    """Use a redis cache instead of the default in-memory cache; skipped if redis isn't available.
+
+    Redis is shared between pytest-xdist workers, so keys are prefixed by worker and only those
+    keys are removed; never call `cache.clear()` here, which would flush the entire redis database.
+    """
+    location = os.environ.get("DJANGO_CACHE_LOCATION")
+    if not location:
+        pytest.skip("redis cache required; set DJANGO_CACHE_LOCATION")
+
+    prefix = os.environ.get("PYTEST_XDIST_WORKER", "test")
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": location,
+            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+            "KEY_PREFIX": prefix,
+            "TIMEOUT": 60 * 10,
+        }
+    }
+    cache.delete_pattern("*")
+    yield cache
+    cache.delete_pattern("*")
 
 
 @pytest.fixture

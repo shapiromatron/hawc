@@ -16,10 +16,6 @@ from hawc.apps.study.models import Study
 from ..test_utils import check_200, check_302, get_client
 
 
-def has_redis():
-    return "RedisCache" in settings.CACHES["default"]["BACKEND"]
-
-
 class TestAssessmentClearCache:
     @pytest.mark.django_db
     def test_permissions(self, db_keys):
@@ -41,7 +37,11 @@ class TestAssessmentClearCache:
             assert response.status_code == 302
 
     @pytest.mark.django_db
-    def test_functionality(self, db_keys):
+    @pytest.mark.parametrize("keeps_other_assessments", [False, True], ids=["locmem", "redis"])
+    def test_functionality(self, request, db_keys, keeps_other_assessments):
+        # a redis cache can clear only a single assessment; other caches clear everything
+        if keeps_other_assessments:
+            request.getfixturevalue("redis_cache")
         key1 = f"assessment-{db_keys.assessment_working}-test"
         key2 = f"assessment-{db_keys.assessment_working + 1}-test"
         cache.set(key1, "exists")
@@ -54,11 +54,7 @@ class TestAssessmentClearCache:
         response = c.get(url)
         assert response.status_code == 302
         assert cache.get(key1) is None
-        # special case; if using a redis cache we can keep other assessments
-        if has_redis():
-            assert cache.get(key2) == "exists"
-        else:
-            assert cache.get(key2) is None
+        assert cache.get(key2) == ("exists" if keeps_other_assessments else None)
 
 
 @pytest.mark.django_db
