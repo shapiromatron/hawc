@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-from django.core.cache import cache
 from django.test import Client
 from model_bakery import baker
 from rest_framework.test import APIClient
@@ -9,12 +8,6 @@ from rest_framework.test import APIClient
 from hawc.apps.epimeta import serializers  # noqa: F401
 
 from .data import build_epimeta_data
-
-
-@pytest.fixture(autouse=True)
-def clear_cache():
-    """Serialized meta-results are cached; don't leak between tests."""
-    cache.clear()
 
 
 @pytest.fixture
