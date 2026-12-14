@@ -19,18 +19,10 @@ To set up your development environment from scratch, ensure uv and bun (v1.4.5) 
 commands:
 
 ```bash
-uv sync --all-groups
-source .venv/bin/activate
-just sync-dev
+just sync
 ```
 
 This will install all Python and JavaScript dependencies and run the initial database migrations.
-
-Before running any other commands, ensure your virtual environment is activated:
-
-```bash
-source .venv/bin/activate
-```
 
 Once your environment is set up, you can start the development servers.
 
@@ -55,7 +47,7 @@ The HAWC application is a mixture of Django HTML templates for some pages, and t
 
 ## Testing (Python)
 
-Run backend tests: `pytest --record-mode=none`
+Run backend tests: `uv run pytest`
 
 ## Testing (JavaScript)
 
@@ -72,7 +64,7 @@ Python integration tests which require the JavaScript code to be compiled. To co
 
 The preferred approach allows for faster development cycles since it doesn't require a compile step.
 
-To run integration tests: `py.test -sv tests/integration/`
+To run integration tests: `uv run py.test -sv tests/integration/`
 
 ## Agent Development Workflow
 

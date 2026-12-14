@@ -22,41 +22,20 @@ See below for more details on how to automatically lint/format your code.
 
 HAWC can be developed on Windows, Linux, or Mac. Development on Mac/Linux is preferred as it is more similar to deployment.
 
-Install [uv](https://docs.astral.sh/uv/); either via pip install or following the installation guide on the website.  Using `uv` is not required; you can build using standard Python + pip or Conda, depending on your personal preference.
+Install [uv](https://docs.astral.sh/uv/); either via pip install or following the installation guide on the website.
+
+PostgreSQL is also required for installation; `conda` / `pixi` can help if needed.
 
 ```bash title="Mac/Linux"
-# clone repository; we'll put in ~/dev but you can put anywhere
-mkdir -p ~/dev
-cd ~/dev
-git clone https://github.com/shapiromatron/hawc.git
-
-# create virtual environment
-cd ~/dev/hawc
-uv sync --all-groups
+just sync
 
 # create a PostgreSQL database and superuser
 createuser --superuser --no-password hawc
 createdb -E UTF-8 -U hawc hawc
 ```
 
-For Windows, using Anaconda or Miniconda is preferred for additional dependencies:
-
 ```batch title="Windows"
-:: create a conda environment with our hard to get dependencies
-conda create --name hawc
-conda activate hawc
-conda install python=3.14 postgresql
-python -m pip install -U uv
-powershell -c "irm bun.sh/install.ps1 | iex"
-
-:: clone repository; we'll put in dev but you can put anywhere
-mkdir %HOMEPATH%\dev
-cd %HOMEPATH%\dev
-git clone https://github.com/shapiromatron/hawc.git
-
-:: install python requirements
-cd %HOMEPATH%\dev\hawc
-uv sync --all-groups
+just sync
 
 :: setup and start PostgreSQL; in this example we'll put it in dev
 cd %HOMEPATH%\dev
@@ -73,19 +52,15 @@ createdb -T template0 -E UTF8 hawc-test
 
 ## Running the application
 
-After installing hawc above, you can access the hawc application management commands using the `manage` command in your terminal. You can also use `manage.py` on mac or linux; this was done to mirror the django [manage.py](https://docs.djangoproject.com/en/4.1/ref/django-admin/) convention.
+After installing hawc above, you can access the hawc application management commands using the `manage` command in your terminal. You can also use `manage.py` on mac or linux; this was done to mirror the django [manage.py](https://docs.djangoproject.com/en/6.1/ref/django-admin/) convention.
 
 ### Linux/Mac
 
 In the first terminal, let's create our database and then run the python webserver:
 
 ```bash title="Terminal #1"
-# active python virtual environment
-cd ~/dev/hawc
-source ./.venv/bin/activate
-
 # update python/js packages; sync app state with database
-just sync-dev
+just sync
 
 # run development webserver  (use one of these commands)
 just dev
@@ -118,7 +93,7 @@ conda activate hawc
 pg_ctl -D %HOMEPATH%\dev\pgdata -l %HOMEPATH%\dev\pgdata\logs\logfile start
 
 :: update python/js packages; sync app state with database
-just sync-dev
+just sync
 
 :: run development webserver  (use one of these commands)
 just dev
