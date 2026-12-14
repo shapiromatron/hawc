@@ -1,22 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.contenttypes.models import ContentType
-from django.core.cache import cache
 from django.test import Client
 from model_bakery import baker
 from rest_framework.test import APIClient
 
 from .data import build_udf_data
-
-
-@pytest.fixture(autouse=True)
-def clear_cache():
-    """Model bindings and tag forms are cached; don't leak between tests."""
-    cache.clear()
-    yield
-    # content types created lazily within a test are rolled back, but remain cached
-    ContentType.objects.clear_cache()
 
 
 @pytest.fixture
