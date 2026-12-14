@@ -10,7 +10,7 @@ HAWC is a web-based platform for capturing, analyzing, and sharing data related 
 - `frontend/tests/`: JavaScript/React tets
 - `compose/`: Docker Compose files and deployment configuration
 - `tests/`: Python backend tests
-- `tests/integration/`: Python integration tests which require the JavaScript code to be compiled. This can be done either in a separate process (via `poe run-js`; preferred) or built (via `bun run --cwd ./frontend build`).
+- `tests/integration/`: Python integration tests which require the JavaScript code to be compiled. This can be done either in a separate process (via `just dev-js`; preferred) or built (via `bun run --cwd ./frontend build`).
 - `docs/`: documentation for development and overall structure of application
 
 ## Getting Started
@@ -19,23 +19,15 @@ To set up your development environment from scratch, ensure uv and bun (v1.4.5) 
 commands:
 
 ```bash
-uv sync --all-groups
-source .venv/bin/activate
-poe sync-dev
+just sync
 ```
 
 This will install all Python and JavaScript dependencies and run the initial database migrations.
 
-Before running any other commands, ensure your virtual environment is activated:
-
-```bash
-source .venv/bin/activate
-```
-
 Once your environment is set up, you can start the development servers.
 
-- **Run Python backend:** `poe run-py`
-- **Run JavaScript frontend:** `poe run-js`
+- **Run Python backend:** `just dev`
+- **Run JavaScript frontend:** `just dev-js`
 
 ## Libraries and Frameworks
 
@@ -48,14 +40,14 @@ The HAWC application is a mixture of Django HTML templates for some pages, and t
 ## Code Standards (Linting/Formatting)
 
 - **Python:**
-   - Lint with `poe lint-py` (ruff)
-   - HTML linting with `poe lint-html`
+   - Lint with `just lint` (ruff)
+   - HTML linting with `just lint-html`
 - **JavaScript:**
    - Lint with `bun run --cwd ./frontend lint` (uses `bun check` and `bun fmt --check`)
 
 ## Testing (Python)
 
-Run backend tests: `pytest --record-mode=none`
+Run backend tests: `uv run pytest`
 
 ## Testing (JavaScript)
 
@@ -67,12 +59,12 @@ Integration tests require both backend and frontend to be available.  The integr
 
 Python integration tests which require the JavaScript code to be compiled. To compile:
 
-- **Preferred:** Start the frontend in a separate process: `poe run-js`
+- **Preferred:** Start the frontend in a separate process: `just dev-js`
 - **Alternative:** Build the frontend before running integration tests: `bun run --cwd ./frontend build`
 
 The preferred approach allows for faster development cycles since it doesn't require a compile step.
 
-To run integration tests: `py.test -sv tests/integration/`
+To run integration tests: `uv run py.test -sv tests/integration/`
 
 ## Agent Development Workflow
 
@@ -81,20 +73,20 @@ When making changes to the codebase, please follow the appropriate workflow belo
 ### Python (Backend)
 
 1. Make required code changes in the `hawc/` directory.
-2. Run `poe lint-py` to ensure code is properly formatted.
-3. Run `poe test` to run backend unit tests.
+2. Run `just lint` to ensure code is properly formatted.
+3. Run `just test` to run backend unit tests.
 
 ### JavaScript (Frontend)
 
 1. Make required code changes in the `frontend/` directory.
-2. Run `poe lint-js` to ensure code is properly formatted.
-3. Run `poe test-js` to run frontend unit tests.
+2. Run `just lint-js` to ensure code is properly formatted.
+3. Run `just test-js` to run frontend unit tests.
 
 ### Integration Testing
 
 For changes that may impact both the frontend and backend, run integration tests.
 
-1. Ensure the frontend development server is running with `poe run-js`.
+1. Ensure the frontend development server is running with `just dev-js`.
 2. In a separate terminal, run `INTEGRATION_TESTS=1 py.test -sv tests/integration/`.
 
 ## References:
