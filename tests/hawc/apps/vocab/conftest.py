@@ -1,24 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
-from django.core.cache import cache
 from django.test import Client
 from model_bakery import baker
 from rest_framework.test import APIClient
 
 from .data import build_ehv_terms, build_toxrefdb_terms
-
-
-@pytest.fixture(autouse=True)
-def clear_cache(settings):
-    """Vocabulary browser data is cached; don't leak between tests."""
-    settings.CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "vocab-tests",
-        }
-    }
-    cache.clear()
 
 
 @pytest.fixture
