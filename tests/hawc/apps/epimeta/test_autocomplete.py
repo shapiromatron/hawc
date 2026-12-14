@@ -19,18 +19,18 @@ def other(meta_data):
 @pytest.mark.django_db
 class TestAutocompletes:
     @pytest.mark.parametrize(
-        ("klass", "attr", "q"),
+        ("cls", "attr", "q"),
         [
             (autocomplete.MetaProtocolAutocomplete, "protocol", "protocol"),
             (autocomplete.MetaResultAutocomplete, "result", "result"),
         ],
     )
-    def test_filtered_by_assessment(self, meta_data, other, make_client, klass, attr, q):
+    def test_filtered_by_assessment(self, meta_data, other, make_client, cls, attr, q):
         client = make_client()
-        url = klass.url(q=q, **{klass.filter_fields[-1]: meta_data.assessment.id})
+        url = cls.url(q=q, **{cls.filter_fields[-1]: meta_data.assessment.id})
         assert [r["id"] for r in _results(client.get(url))] == [str(getattr(meta_data, attr).id)]
 
-        url = klass.url(q=q, **{klass.filter_fields[-1]: other.assessment.id})
+        url = cls.url(q=q, **{cls.filter_fields[-1]: other.assessment.id})
         assert [r["id"] for r in _results(client.get(url))] == [str(getattr(other, attr).id)]
 
     def test_result_filtered_by_protocol(self, meta_data, other, make_client):
