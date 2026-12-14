@@ -428,6 +428,10 @@
     model: modelbinding
 - model: contenttypes.contenttype
   fields:
+    app_label: udf
+    model: modeludfcontent
+- model: contenttypes.contenttype
+  fields:
     app_label: docs
     model: documentationpage
 - model: contenttypes.contenttype
