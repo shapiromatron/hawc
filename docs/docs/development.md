@@ -6,6 +6,7 @@ following applications installed on your local development system:
 
 - [Git](https://git-scm.com/)
 - [uv](https://docs.astral.sh/uv/)
+- [just](https://just.systems/)
 - [Bun](https://bun.sh/) v1.4.5
 - [PostgreSQL](https://www.postgresql.org/) >= 16
 
@@ -84,10 +85,10 @@ cd ~/dev/hawc
 source ./.venv/bin/activate
 
 # update python/js packages; sync app state with database
-poe sync-dev
+just sync-dev
 
 # run development webserver  (use one of these commands)
-uv run poe run-py
+just dev
 ```
 
 In a second terminal, run the bun development webserver for javascript:
@@ -117,10 +118,10 @@ conda activate hawc
 pg_ctl -D %HOMEPATH%\dev\pgdata -l %HOMEPATH%\dev\pgdata\logs\logfile start
 
 :: update python/js packages; sync app state with database
-poe sync-dev
+just sync-dev
 
 :: run development webserver  (use one of these commands)
-poe run-py
+just dev
 ```
 
 In a second terminal, run the bun development webserver for javascript:
@@ -147,34 +148,29 @@ There are a number of helpful utility commands available from the command line.
 
 ```bash
 # show all available commands
-poe
+just
 
 # run unit tests
-poe test
-poe test-js
+just test
+just test-js
 
 # run integration tests
-poe test-integration
+just test-integration
 
 # run integration tests with a visible chrome window and debugger
-poe test-integration-debug
+just test-integration-debug
 
-# lint code (show changes required) - all, javascript-only, or python-only
-poe lint
-poe lint-js
-poe lint-py
+# lint code (show changes required) - all, python-only, javascript-only, or html-only
+just lint-all
+just lint
+just lint-js
+just lint-html
 
-# format code (try to make changes) - all,  javascript-only, or python-only
-poe format
-poe format-js
-poe format-py
-```
-
-On Windows; if you created the pgdata folder in %HOMEPATH%\dev, there's a short command to start the database
-
-```bash
-# start postgres db (if pgdata folder is located in %HOMEPATH%\dev)
-poe startdb
+# format code (try to make changes) - all, python-only, javascript-only, or html-only
+just format-all
+just format
+just format-js
+just format-html
 ```
 
 ## Local Settings
@@ -348,7 +344,7 @@ While the standard tests check that the backend views and models interact as des
 
 ```bash title="Mac/Linux"
 # to run all
-poe test-integration-debug
+just test-integration-debug
 
 # or a custom method to run a single test
 export INTEGRATION_TESTS=1
@@ -357,7 +353,7 @@ py.test -sv tests/integration/test_login.py --pdb
 
 ```batch title="Windows"
 :: to run all
-poe test-integration-debug
+just test-integration-debug
 
 :: or a custom method to run a single test
 set INTEGRATION_TESTS=1
@@ -373,7 +369,7 @@ playwright codegen 127.0.0.1:8000
 By default, the integration tests run in "headless" mode, or without a browser being shown. When editing integration tests, use the interactive mode to capture user operations:
 
 ```bash
-poe test-integration-debug
+just test-integration-debug
 
 # use set instead of export on windows
 export INTEGRATION_TESTS=1
@@ -400,7 +396,7 @@ done
 - [Bun for VS Code](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode)
 - [Code Spell Checker](https://marketplace.visualstudio.com/items?itemName=streetsidesoftware.code-spell-checker)
 
-When using the recommended settings below, your python code should automatically format whenever you save to fix most, but not all requirements. Javascript is formatted and checked with bun; run `poe format-js` to format and `poe lint-js` to check (or `bun fmt` and `bun check` from the `frontend` folder). In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
+When using the recommended settings below, your python code should automatically format whenever you save to fix most, but not all requirements. Javascript is formatted and checked with bun; run `just format-js` to format and `just lint-js` to check (or `bun fmt` and `bun check` from the `frontend` folder). In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
 
 ```json
 {
@@ -490,7 +486,7 @@ You may need to do this periodically if your data is stale.
 To generate a report on the lines of code, install [cloc](https://github.com/AlDanial/cloc) and then run the make command:
 
 ```bash
-poe loc
+just loc
 ```
 
 ### Testing the client

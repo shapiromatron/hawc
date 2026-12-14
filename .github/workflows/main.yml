@@ -47,15 +47,17 @@ jobs:
       uses: astral-sh/setup-uv@v7
       with:
         cache-dependency-glob: "**/pyproject.toml"
+    - name: Install just
+      uses: extractions/setup-just@v3
     - name: install
       run: |
         uv sync --all-groups --all-packages
-    - name: lint-py
+    - name: lint
       run: |
-        uv run poe lint-py
+        just lint
     - name: lint-html
       run: |
-        uv run poe lint-html
+        just lint-html
     - name: test (hawc)
       env:
         DJANGO_DB_NAME: hawc
