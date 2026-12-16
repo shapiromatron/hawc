@@ -1,21 +1,15 @@
 import json
 
 import pytest
-from django.conf import settings
 from django.urls import reverse
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
 from hawc.apps.assessment.api import user_can_edit_object
-from hawc.apps.common.diagnostics import worker_healthcheck
 from hawc.apps.myuser.models import HAWCUser
 from hawc.apps.study.models import Study
 
 from ..test_utils import check_details_of_last_log_entry
-
-
-def has_redis():
-    return "RedisCache" in settings.CACHES["default"]["BACKEND"]
 
 
 @pytest.mark.django_db
@@ -181,8 +175,7 @@ class TestHealthcheckViewSet:
         assert resp.status_code == 200
         assert resp.json() == {"healthy": True}
 
-    @pytest.mark.skipif(not has_redis(), reason="skip; redis cache required")
-    def test_worker(self):
+    def test_worker(self, healthcheck):
         client = APIClient()
         url = reverse("common:api:healthcheck-worker")
 
@@ -192,7 +185,7 @@ class TestHealthcheckViewSet:
         assert resp.json()["healthy"] is False
 
         # has recent data; should be healthy
-        worker_healthcheck.push()
+        healthcheck.push()
         resp = client.get(url)
         assert resp.status_code == 200
         assert resp.json()["healthy"] is True
