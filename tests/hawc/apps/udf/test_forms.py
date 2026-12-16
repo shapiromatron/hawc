@@ -51,7 +51,10 @@ class TestUDFForm:
             instance = form.save()
         assert instance.creator == udf_roles.creator
         assert instance.name == "Renamed"
-        assert Log.objects.get(object_id=instance.id).message.startswith("Updated")
+        assert Log.objects.get(
+            content_type=ContentType.objects.get_for_model(instance),
+            object_id=instance.id,
+        ).message.startswith("Updated")
 
     def test_save_without_commit(self, udf_roles, data):
         form = forms.UDFForm(data, user=udf_roles.pm)

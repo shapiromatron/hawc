@@ -759,12 +759,12 @@ class TestReferenceViewSet:
         update_udf_tags_url = reverse("lit:api:reference-tag", args=(udf.reference.pk,))
         payload = {
             "tags": [tag_id],
-            "udf_data": {tag_id: {f"{tag_id}-field1": "testing", f"{tag_id}-field2": "321"}},
+            "udf_data": {tag_id: {f"{tag_id}-field1": "updated", f"{tag_id}-field2": "321"}},
         }
         response = client.post(update_udf_tags_url, payload, format="json")
         assert response.status_code == 200
         udf.tag_content.refresh_from_db()
-        assert udf.tag_content.content == {"field1": "testing", "field2": 321}
+        assert udf.tag_content.content == {"field1": "updated", "field2": 321}
 
     def test_tagging_invalid(self, db_keys):
         client = APIClient()
