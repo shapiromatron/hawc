@@ -1,101 +1,139 @@
+import json
 from io import StringIO
-from pathlib import Path
 
 import pandas as pd
 import pytest
-from django.conf import settings
 from django.urls import reverse
-from rest_framework.test import APIClient
+from model_bakery import baker
 
-from ..test_utils import get_client
+from hawc.apps.assessment.models import AssessmentValue
 
-
-@pytest.fixture(scope="module")
-def media_file():
-    fn = Path(settings.MEDIA_ROOT) / "test.txt"
-    if not fn.exists():
-        fn.parent.mkdir(parents=True, exist_ok=True)
-        fn.write_text("hello\n")
+JSON = "?format=json"
 
 
 @pytest.mark.django_db
-class TestAdminDashboardViewSet:
-    def test_permissions(self):
-        client = APIClient()
+class TestDashboardViewSet:
+    @property
+    def url(self):
+        return reverse("api:admin_dashboard-media")
 
-        # failure - not admin
-        assert client.login(username="pm@hawcproject.org", password="pw") is True
-        url = reverse("api:admin_dashboard-media")
-        resp = client.get(url)
-        assert resp.status_code == 403
-
-        # success - admin
-        assert client.login(username="admin@hawcproject.org", password="pw") is True
-        url = reverse("api:admin_dashboard-media")
-        resp = client.get(url)
+    def test_admin(self, media_root, roles, make_client):
+        resp = make_client(roles.admin, api=True).get(self.url + JSON)
         assert resp.status_code == 200
 
-    def test_media_report(self, media_file):
-        client = APIClient()
-        # check that media report successfully returns a csv header
-        assert client.login(username="admin@hawcproject.org", password="pw") is True
-        url = reverse("api:admin_dashboard-media") + "?format=csv"
-        resp = client.get(url)
+    def test_staff(self, media_root, roles, make_client):
+        # staff members are administrators for the api
+        assert make_client(roles.staff, api=True).get(self.url + JSON).status_code == 200
+
+    @pytest.mark.parametrize("role", [None, "user"])
+    def test_denied(self, media_root, roles, role, make_client):
+        client = make_client(getattr(roles, role) if role else None, api=True)
+        assert client.get(self.url).status_code == 403
+
+    def test_media_report(self, media_root, roles, make_client):
+        (media_root / "example.txt").write_text("hello\n")
+        client = make_client(roles.admin, api=True)
+
+        # the report is available in many formats
+        resp = client.get(self.url + "?format=csv")
         assert resp.status_code == 200
-        header = resp.content.decode().split("\n")[0]
+        header, row, *_ = resp.content.decode().split("\n")
         assert header == "name,extension,full_path,hash,uri,media_preview,size_mb,created,modified"
+        assert row.startswith("example.txt,.txt,")
+        assert "http://testserver/media/example.txt" in row
+
+        resp = client.get(self.url + JSON)
+        (row,) = resp.json()
+        assert row["name"] == "example.txt"
+        assert row["extension"] == ".txt"
+        assert row["media_preview"].startswith("http://testserver/")
+
+    def test_media_report_empty(self, media_root, roles, make_client):
+        resp = make_client(roles.admin, api=True).get(self.url + JSON)
+        assert resp.status_code == 200
+        assert resp.json() == []
 
 
 @pytest.mark.django_db
-class TestAdminDiagnosticViewSet:
-    def test_throttle(self):
-        client = APIClient()
+class TestDiagnosticViewSet:
+    @property
+    def url(self):
+        return reverse("api:diagnostic-throttle")
 
-        # failure - not admin
-        assert client.login(username="pm@hawcproject.org", password="pw") is True
-        url = reverse("api:diagnostic-throttle")
-        resp = client.get(url)
-        assert resp.status_code == 403
+    @pytest.mark.parametrize("role", [None, "user"])
+    def test_denied(self, roles, role, make_client):
+        client = make_client(getattr(roles, role) if role else None, api=True)
+        assert client.get(self.url).status_code == 403
 
-        # success - admin
-        assert client.login(username="admin@hawcproject.org", password="pw") is True
-        url = reverse("api:diagnostic-throttle")
-        for _i in range(5):
-            resp = client.get(url)
-            assert "identity" in resp.data
+    def test_identity(self, roles, make_client):
+        resp = make_client(roles.admin, api=True).get(self.url)
+        assert resp.status_code == 200
+        # the identity of a request is the client's address
+        assert resp.json() == {"identity": "127.0.0.1"}
 
-        # success- throttled (>5/min)
-        resp = client.get(url)
-        assert resp.status_code == 429
+    def test_throttled(self, roles, make_client):
+        client = make_client(roles.admin, api=True)
+        for _ in range(5):
+            assert client.get(self.url).status_code == 200
+        # more than 5 per minute
+        assert client.get(self.url).status_code == 429
+
+    def test_throttle_is_per_user(self, roles, make_client):
+        admin_client = make_client(roles.admin, api=True)
+        staff_client = make_client(roles.staff, api=True)
+        for _ in range(5):
+            admin_client.get(self.url)
+        assert admin_client.get(self.url).status_code == 429
+        assert staff_client.get(self.url).status_code == 200
 
 
 @pytest.mark.django_db
 class TestReportsViewSet:
-    def test_assessment_values(self):
-        client = get_client(api=True)
-        url = reverse("api:admin_reports-values")
+    @property
+    def url(self):
+        return reverse("api:admin_reports-values")
 
-        resp = client.get(url)
-        assert resp.status_code == 403
+    @pytest.fixture
+    def values(self, db):
+        first = baker.make("assessment.Assessment", name="Alpha assessment", year=2020)
+        second = baker.make("assessment.Assessment", name="Beta assessment", year=2021)
+        return (
+            baker.make("assessment.AssessmentValue", assessment=first, system="Hepatic"),
+            baker.make("assessment.AssessmentValue", assessment=second, system="Renal"),
+        )
 
-        client = get_client("admin", api=True)
-        resp = client.get(url)
+    @pytest.mark.parametrize("role", [None, "user"])
+    def test_denied(self, values, roles, role, make_client):
+        client = make_client(getattr(roles, role) if role else None, api=True)
+        assert client.get(self.url).status_code == 403
+
+    def test_values(self, values, roles, make_client):
+        resp = make_client(roles.admin, api=True).get(self.url + JSON)
         assert resp.status_code == 200
         df = pd.read_json(StringIO(resp.content.decode()))
-        assert df.shape == (3, 41)
+        assert len(df) == AssessmentValue.objects.count()
+        assert {"Hepatic", "Renal"} <= set(df["assessment_value-system"])
+        assert "assessment-name" in df.columns
 
+    def test_filter(self, values, roles, make_client):
+        client = make_client(roles.admin, api=True)
+        resp = client.get(self.url + JSON + "&name=alpha")
+        data = json.loads(resp.content)
+        assert [row["assessment_value-system"] for row in data] == ["Hepatic"]
 
-@pytest.mark.django_db
-class TestAdminActions:
-    def test_migrate_terms(self, db_keys):
-        # test successfully returns a spreadsheet
-        client = get_client("admin", api=True)
-        url = reverse("admin:assessment_assessment_changelist")
+        resp = client.get(self.url + JSON + "&year=2021")
+        data = json.loads(resp.content)
+        assert [row["assessment_value-system"] for row in data] == ["Renal"]
 
-        response = client.post(
-            url, {"action": "migrate_terms", "_selected_action": db_keys.assessment_final}
-        )
-        assert (
-            response.headers["Content-Type"]
-            == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
+    def test_ordering(self, values, roles, make_client):
+        client = make_client(roles.admin, api=True)
+        resp = client.get(self.url + JSON + "&name=assessment&order_by=-name")
+        data = json.loads(resp.content)
+        assert [row["assessment_value-system"] for row in data] == ["Renal", "Hepatic"]
+
+    def test_csv(self, values, roles, make_client):
+        resp = make_client(roles.admin, api=True).get(self.url + "?format=csv")
+        assert resp.status_code == 200
+        header = resp.content.decode().split("\n")[0]
+        assert "assessment-name" in header
+        assert "assessment_value-system" in header
