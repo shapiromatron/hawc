@@ -1,18 +1,32 @@
+import json
 import re
+from pathlib import Path
 
 from playwright.sync_api import expect
 
-from .common import PlaywrightTestCase
+from hawc.apps.bmd.models import Session
+
+from .common import PlaywrightTestCase, run_committed
+
+LEGACY_SESSION = Path(__file__).parents[1] / "data/bmd/bmds2-session.json"
+
+
+def create_bmds2_session() -> int:
+    """Create a legacy (BMDS 2) session with real outputs on a fixture dichotomous endpoint."""
+    return Session.objects.create(
+        endpoint_id=8, dose_units_id=1, active=True, **json.loads(LEGACY_SESSION.read_text())
+    ).id
 
 
 class TestBmd(PlaywrightTestCase):
     def test_bmds2_view(self):
         # confirm that page renders
         page = self.page
+        session_id = run_committed(create_bmds2_session)
         page.goto(self.live_server_url)
 
         self.login_and_goto_url(
-            page, f"{self.live_server_url}/bmd/session/2/", "team@hawcproject.org"
+            page, f"{self.live_server_url}/bmd/session/{session_id}/", "team@hawcproject.org"
         )
         page.get_by_role("tab", name="BMD setup").click()
         expect(page.get_by_role("heading", name="Selected models and options")).to_be_visible()
