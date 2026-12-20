@@ -1,3 +1,4 @@
+import $ from "$";
 import _ from "lodash";
 import {action, autorun, computed, makeObservable, observable} from "mobx";
 import {observer} from "mobx-react";
@@ -6,7 +7,6 @@ import React, {Component} from "react";
 import {createRoot} from "react-dom/client";
 
 import h from "@/shared/utils/helpers";
-import $ from "$";
 
 class Store {
     constructor(config, formField) {

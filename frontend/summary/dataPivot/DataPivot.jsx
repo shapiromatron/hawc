@@ -1,3 +1,4 @@
+import $ from "$";
 import * as d3 from "d3";
 import _ from "lodash";
 import React from "react";
@@ -7,7 +8,6 @@ import DataTable from "@/shared/components/DataTable";
 import HAWCModal from "@/shared/utils/HAWCModal";
 import HAWCUtils from "@/shared/utils/HAWCUtils";
 import h from "@/shared/utils/helpers";
-import $ from "$";
 
 import {getInteractivityOptions} from "../interactivity/actions";
 import {handleVisualError} from "../summary/common";
@@ -20,8 +20,8 @@ import build_settings_general_tab from "./DPFGeneralSettingsTab";
 import build_ordering_tab from "./DPFOrderTab";
 import build_reference_tab from "./DPFReferenceTab";
 import build_styles_tab from "./DPFStyleTab";
-import StyleManager from "./StyleManager";
 import Store from "./store";
+import StyleManager from "./StyleManager";
 
 class DataPivot {
     constructor(data, settings, dom_bindings, title, url) {

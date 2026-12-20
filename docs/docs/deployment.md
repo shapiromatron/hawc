@@ -21,7 +21,7 @@ Build docker containers which can be deployed. These can be pushed to a containe
 ```bash
 # build containers (in the hawc development environment)
 source venv/bin/activate
-poe build
+just build
 docker compose -f compose/dc-build.yml --project-directory . build
 ```
 

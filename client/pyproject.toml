@@ -40,21 +40,3 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = "."
-
-[tool.poe.tasks.build]
-help = "Build package"
-cmd = "uv build --wheel --clear"
-
-[tool.poe.tasks.upload-testpypi]
-help = "Upload package to testpypi"
-sequence = [
-  "build",
-  {cmd = "uv publish --publish-url=https://test.pypi.org/legacy/"},
-]
-
-[tool.poe.tasks.upload-pypi]
-help = "Upload package to pypi"
-sequence = [
-  "build",
-  {cmd = "uv publish"},
-]

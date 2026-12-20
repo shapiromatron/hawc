@@ -156,8 +156,6 @@ class EndpointCreate(BaseCreateWithFormset):
             form.instance.endpoint = self.object
             if form.is_valid() and form not in formset.deleted_forms:
                 form.instance.dose_group_id = dose_group_id
-                if form.has_changed() is False:
-                    form.instance.save()  # ensure new dose_group_id saved to db
                 dose_group_id += 1
 
     def build_initial_formset_factory(self):

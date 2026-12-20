@@ -1,8 +1,36 @@
 import re
 
+from model_bakery import baker
 from playwright.sync_api import expect
 
-from .common import PlaywrightTestCase
+from hawc.apps.myuser.models import HAWCUser
+from tests.hawc.apps.udf.data import SCHEMA
+
+from .common import PlaywrightTestCase, run_committed
+
+
+def create_tag_form(assessment_id: int, tag_id: int) -> None:
+    """Bind a user defined form with a char and an integer field to a tag.
+
+    The database is flushed and reloaded at the start of each test session, so no cleanup needed.
+    """
+    form = baker.make(
+        "udf.UserDefinedForm",
+        name="demo form",
+        schema=SCHEMA,
+        creator=HAWCUser.objects.get(email="pm@hawcproject.org"),
+        parent=None,
+        deprecated=False,
+        published=False,
+    )
+    form.editors.add(HAWCUser.objects.get(email="team@hawcproject.org"))
+    baker.make(
+        "udf.TagBinding",
+        assessment_id=assessment_id,
+        tag_id=tag_id,
+        form=form,
+        creator=form.creator,
+    )
 
 
 class TestLiterature(PlaywrightTestCase):
@@ -146,6 +174,7 @@ class TestLiterature(PlaywrightTestCase):
         # go back and check delete again
         page.get_by_text("Actions").click()
         page.get_by_role("link", name="View Workflows").click()
+        page.wait_for_load_state()
         expect(page.get_by_title("Click to update")).to_be_visible()
         page.get_by_title("Click to update").click()
         expect(page.get_by_title("Click to update")).not_to_be_visible()
@@ -156,6 +185,7 @@ class TestLiterature(PlaywrightTestCase):
 
     def test_udf_tagging(self):
         page = self.page
+        run_committed(create_tag_form, assessment_id=4, tag_id=32)
         page.goto(self.live_server_url)
 
         self.login_and_goto_url(

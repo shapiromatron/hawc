@@ -9,6 +9,7 @@ from pytest_django.asserts import assertTemplateUsed
 from hawc.apps.animal import constants, models
 
 from ..test_utils import check_200, get_client
+from ..vocab.data import build_ehv_terms
 
 
 @pytest.mark.django_db
@@ -194,17 +195,17 @@ class TestDosingRegimeUpdate:
 @pytest.mark.django_db
 class TestEndpointCreate:
     @classmethod
-    def valid_payload(cls):
+    def valid_payload(cls, terms):
         return {
-            "name_term": "5",
+            "name_term": str(terms.endpoint_name.id),
             "name": "Fatty Acid Balance",
-            "system_term": "1",
+            "system_term": str(terms.system.id),
             "system": "Cardiovascular",
-            "organ_term": "2",
+            "organ_term": str(terms.organ.id),
             "organ": "Serum",
-            "effect_term": "3",
+            "effect_term": str(terms.effect.id),
             "effect": "Fatty Acids",
-            "effect_subtype_term": "4",
+            "effect_subtype_term": str(terms.effect_subtype.id),
             "effect_subtype": "Clinical Chemistry",
             "diagnostic": "",
             "observation_time": "",
@@ -274,7 +275,7 @@ class TestEndpointCreate:
         resp = c.get(url)
         assertTemplateUsed(resp, "animal/endpoint_form.html")
 
-        resp = c.post(url, self.valid_payload(), follow=True)
+        resp = c.post(url, self.valid_payload(build_ehv_terms()), follow=True)
         assertTemplateUsed(resp, "animal/endpoint_detail.html")
         obj = resp.context["object"]
         assert obj.name == "Fatty Acid Balance"
@@ -294,7 +295,7 @@ class TestEndpointUpdate:
         resp = c.get(url)
         assertTemplateUsed(resp, "animal/endpoint_form.html")
 
-        payload = TestEndpointCreate.valid_payload()
+        payload = TestEndpointCreate.valid_payload(build_ehv_terms())
         payload["form-INITIAL_FORMS"] = 3
         for i, group in enumerate(endpoint.groups.all()):
             payload[f"form-{i}-id"] = group.id

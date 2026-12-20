@@ -1,3 +1,4 @@
+import $ from "$";
 import _ from "lodash";
 
 import {
@@ -5,7 +6,6 @@ import {
     addDichotomousConfidenceIntervals,
     addStdev,
 } from "@/shared/utils/math";
-import $ from "$";
 
 import DRPlot from "./DRPlot";
 import Endpoint from "./Endpoint";

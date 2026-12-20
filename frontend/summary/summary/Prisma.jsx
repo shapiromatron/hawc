@@ -1,3 +1,4 @@
+import $ from "$";
 import _ from "lodash";
 import {observer} from "mobx-react";
 import PropTypes from "prop-types";
@@ -6,11 +7,10 @@ import {createRoot} from "react-dom/client";
 
 import Loading from "@/shared/components/Loading";
 import h from "@/shared/utils/helpers";
-import $ from "$";
 
 import {handleVisualError} from "./common";
-import PrismaPlot from "./PrismaPlot";
 import PrismaDatastore from "./prisma/PrismaDatastore";
+import PrismaPlot from "./PrismaPlot";
 
 const startupPrismaAppRender = function (el, settings, data, config, asComponent = false) {
         if (_.isUndefined(data)) {

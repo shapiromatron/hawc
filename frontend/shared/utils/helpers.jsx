@@ -1,9 +1,8 @@
+import $ from "$";
 import * as d3 from "d3";
 import _ from "lodash";
 import moment from "moment";
 import React from "react";
-
-import $ from "$";
 
 import {addOuterTag} from "./_helpers";
 
@@ -262,7 +261,7 @@ const helpers = {
         if (r > 255 || r < 0) throw `RGB values must be between 0 and 255. R value was ${r}.`;
         if (g > 255 || g < 0) throw `RGB values must be between 0 and 255. G value was ${g}.`;
         if (b > 255 || b < 0) throw `RGB values must be between 0 and 255. B value was ${b}.`;
-        (r /= 255), (g /= 255), (b /= 255);
+        ((r /= 255), (g /= 255), (b /= 255));
         let r_component = r <= 0.03928 ? r / 12.92 : ((r + 0.055) / 1.055) ** 2.4,
             g_component = g <= 0.03928 ? g / 12.92 : ((g + 0.055) / 1.055) ** 2.4,
             b_component = b <= 0.03928 ? b / 12.92 : ((b + 0.055) / 1.055) ** 2.4,

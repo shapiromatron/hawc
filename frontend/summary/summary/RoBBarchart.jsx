@@ -1,7 +1,8 @@
+import $ from "$";
+
 import SmartTagContainer from "@/shared/smartTags/SmartTagContainer";
 import HAWCModal from "@/shared/utils/HAWCModal";
 import HAWCUtils from "@/shared/utils/HAWCUtils";
-import $ from "$";
 
 import {addLabelIndicators} from "./common";
 import RoBBarchartPlot from "./RoBBarchartPlot";

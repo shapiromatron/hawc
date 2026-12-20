@@ -1,191 +1,181 @@
+from types import SimpleNamespace
+
 import pytest
-from django.test import Client
 from django.urls import reverse
 from pytest_django.asserts import assertTemplateUsed
 
 from hawc.apps.eco import models
 
+from .test_views import design_data
+
 
 @pytest.mark.django_db
-class TestDesignChildren:
-    def test_children(self, db_keys):
-        design_id = db_keys.eco_design
-        design = models.Design.objects.get(id=design_id)
-        client = Client(headers={"hx-request": "true"})
-        assert client.login(email="pm@hawcproject.org", password="pw") is True
-
-        init_cause_ct = models.Cause.objects.count()
-        init_effect_ct = models.Effect.objects.count()
-        init_result_ct = models.Result.objects.count()
-
-        # cause create
-        url = reverse("eco:cause-htmx", args=[design.id, "create"])
-        term_id = models.NestedTerm.objects.first().id
-        inputs = {
-            "cause-new-name": "cause",
-            "cause-new-term": term_id,
-            "cause-new-level": "level",
-            "cause-new-level_units": "grams",
-            "cause-new-duration": "10 days",
-            "cause-new-as_reported": "not reported",
-        }
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/cause_row.html")
-        assert resp.status_code == 200
-        assert "<td>cause</td>" in str(resp.content)
-        cause = resp.context["object"]
-        assert f"cause-{cause.id}" in str(resp.content)
-        assert models.Cause.objects.count() == init_cause_ct + 1
-
-        # cause clone
-        url = reverse("eco:cause-htmx", args=[cause.id, "clone"])
-        resp = client.post(url)
-        assertTemplateUsed(resp, "eco/fragments/cause_row.html")
-        assert resp.status_code == 200
-        assert "<td>cause (2)</td>" in str(resp.content)
-        assert models.Cause.objects.count() == init_cause_ct + 2
-        cause_2 = resp.context["object"]
-
-        # cause read
-        url = reverse("eco:cause-htmx", args=[cause.id, "read"])
+class TestDesignViewSet:
+    def test_read(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design-htmx", args=(eco_data.design.id, "read"))
+        client = make_client(eco_roles.reviewer, htmx=True)
         resp = client.get(url)
-        assertTemplateUsed(resp, "eco/fragments/cause_row.html")
         assert resp.status_code == 200
-        assert "<td>cause</td>" in str(resp.content)
-        assert models.Cause.objects.count() == init_cause_ct + 2
+        assertTemplateUsed(resp, "eco/fragments/_design_table.html")
 
-        # cause update
-        url = reverse("eco:cause-htmx", args=[cause.id, "update"])
-        inputs["cause-new-name"] = "cause update"
-        inputs = {k.replace("new", str(cause.id)): v for k, v in inputs.items()}
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/cause_row.html")
+    def test_update_get(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design-htmx", args=(eco_data.design.id, "update"))
+        resp = make_client(eco_roles.team, htmx=True).get(url)
         assert resp.status_code == 200
-        assert "<td>cause update</td>" in str(resp.content)
-        assert f"cause-{cause.id}" in str(resp.content)
-        assert models.Cause.objects.count() == init_cause_ct + 2
+        assertTemplateUsed(resp, "eco/fragments/_design_edit.html")
 
-        # effect create
-        url = reverse("eco:effect-htmx", args=[design.id, "create"])
-        inputs = {
-            "effect-new-name": "effect",
-            "effect-new-term": term_id,
-            "effect-new-units": "grams",
-            "effect-new-as_reported": "not reported",
+    def test_update_post(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design-htmx", args=(eco_data.design.id, "update"))
+        client = make_client(eco_roles.team, htmx=True)
+        resp = client.post(url, data=design_data(eco_data, name="renamed"))
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, "eco/fragments/_design_table.html")
+        eco_data.design.refresh_from_db()
+        assert eco_data.design.name == "renamed"
+
+    def test_update_invalid(self, eco_data, eco_roles, make_client):
+        url = reverse("eco:design-htmx", args=(eco_data.design.id, "update"))
+        client = make_client(eco_roles.team, htmx=True)
+        resp = client.post(url, data={"name": ""})
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, "eco/fragments/_design_edit.html")
+        assert resp.context["form"].errors
+
+
+@pytest.mark.django_db
+class TestChildViewSets:
+    @pytest.fixture
+    def client(self, eco_roles, make_client):
+        return make_client(eco_roles.team, htmx=True)
+
+    def _cause_data(self, eco_data, prefix="new", **kw):
+        data = {
+            "name": "cause",
+            "term": eco_data.terms.child.id,
+            "level": "level",
+            "level_units": "grams",
+            "duration": "10 days",
+            "as_reported": "not reported",
         }
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/effect_row.html")
-        assert resp.status_code == 200
-        assert "<td>effect</td>" in str(resp.content)
-        effect = resp.context["object"]
-        assert f"effect-{effect.id}" in str(resp.content)
-        assert models.Effect.objects.count() == init_effect_ct + 1
+        data.update(kw)
+        return {f"cause-{prefix}-{k}": v for k, v in data.items()}
 
-        # effect clone
-        url = reverse("eco:effect-htmx", args=[effect.id, "clone"])
-        resp = client.post(url)
-        assertTemplateUsed(resp, "eco/fragments/effect_row.html")
-        assert resp.status_code == 200
-        assert "<td>effect (2)</td>" in str(resp.content)
-        assert models.Effect.objects.count() == init_effect_ct + 2
-        effect_2 = resp.context["object"]
-
-        # effect read
-        url = reverse("eco:effect-htmx", args=[effect.id, "read"])
-        resp = client.get(url)
-        assertTemplateUsed(resp, "eco/fragments/effect_row.html")
-        assert resp.status_code == 200
-        assert "<td>effect</td>" in str(resp.content)
-        assert models.Effect.objects.count() == init_effect_ct + 2
-
-        # effect update
-        url = reverse("eco:effect-htmx", args=[effect.id, "update"])
-        inputs["effect-new-name"] = "effect update"
-        inputs = {k.replace("new", str(effect.id)): v for k, v in inputs.items()}
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/effect_row.html")
-        assert resp.status_code == 200
-        assert "<td>effect update</td>" in str(resp.content)
-        assert f"effect-{effect.id}" in str(resp.content)
-        assert models.Effect.objects.count() == init_effect_ct + 2
-
-        # result create
-        url = reverse("eco:result-htmx", args=[design.id, "create"])
-        inputs = {
-            "result-new-name": "result",
-            "result-new-cause": cause.id,
-            "result-new-effect": effect.id,
-            "result-new-sort_order": 3,
-            "result-new-relationship_direction": 0,
-            "result-new-modifying_factors": "none,reported",
-            "result-new-variability": 94,
-            "result-new-statistical_sig_type": 99,
+    def _effect_data(self, eco_data, prefix="new", **kw):
+        data = {
+            "name": "effect",
+            "term": eco_data.terms.other.id,
+            "units": "grams",
+            "as_reported": "not reported",
         }
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/result_row.html")
-        assert resp.status_code == 200
-        assert '<span class="badge badge-secondary">none</span>' in str(resp.content)
-        result = resp.context["object"]
-        assert f"result-{result.id}" in str(resp.content)
-        assert models.Result.objects.count() == init_result_ct + 1
+        data.update(kw)
+        return {f"effect-{prefix}-{k}": v for k, v in data.items()}
 
-        # result clone
-        url = reverse("eco:result-htmx", args=[result.id, "clone"])
-        resp = client.post(url)
-        assertTemplateUsed(resp, "eco/fragments/result_row.html")
-        assert resp.status_code == 200
-        assert '<span class="badge badge-secondary">none</span>' in str(resp.content)
-        assert models.Result.objects.count() == init_result_ct + 2
-        result_2 = resp.context["object"]
+    def _result_data(self, eco_data, prefix="new", **kw):
+        data = {
+            "name": "result",
+            "cause": eco_data.cause.id,
+            "effect": eco_data.effect.id,
+            "sort_order": 3,
+            "relationship_direction": 0,
+            "modifying_factors": "none,reported",
+            "variability": eco_data.vocab.variability.id,
+            "statistical_sig_type": eco_data.vocab.sig_type.id,
+        }
+        data.update(kw)
+        return {f"result-{prefix}-{k}": v for k, v in data.items()}
 
-        # result read
-        url = reverse("eco:result-htmx", args=[result.id, "read"])
+    @pytest.fixture(
+        params=[
+            ("cause", models.Cause, "eco/fragments/cause_row.html"),
+            ("effect", models.Effect, "eco/fragments/effect_row.html"),
+            ("result", models.Result, "eco/fragments/result_row.html"),
+        ],
+        ids=["cause", "effect", "result"],
+    )
+    def child(self, request, eco_data):
+        name, model, template = request.param
+        return SimpleNamespace(
+            name=name,
+            model=model,
+            template=template,
+            instance=getattr(eco_data, name),
+            data=getattr(self, f"_{name}_data"),
+        )
+
+    def test_read(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "read"))
         resp = client.get(url)
-        assertTemplateUsed(resp, "eco/fragments/result_row.html")
         assert resp.status_code == 200
-        assert '<span class="badge badge-secondary">none</span>' in str(resp.content)
-        assert models.Result.objects.count() == init_result_ct + 2
+        assertTemplateUsed(resp, child.template)
+        assert resp.context["model"] == child.name
+        assert resp.context["app"] == "eco"
 
-        # result update
-        url = reverse("eco:result-htmx", args=[result.id, "update"])
-        inputs["result-new-modifying_factors"] = "one"
-        inputs = {k.replace("new", str(result.id)): v for k, v in inputs.items()}
-        resp = client.post(url, data=inputs)
-        assertTemplateUsed(resp, "eco/fragments/result_row.html")
+    def test_create_get(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(eco_data.design.id, "create"))
+        resp = client.get(url)
         assert resp.status_code == 200
-        assert '<span class="badge badge-secondary">one</span>' in str(resp.content)
-        assert f"result-{result.id}" in str(resp.content)
-        assert models.Result.objects.count() == init_result_ct + 2
+        assertTemplateUsed(resp, "common/fragments/_object_edit_row.html")
 
-        # result delete
-        url = reverse("eco:result-htmx", args=[result.id, "delete"])
+    def test_create_post(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(eco_data.design.id, "create"))
+        n = child.model.objects.count()
+        resp = client.post(url, data=child.data(eco_data))
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, child.template)
+        assert child.model.objects.count() == n + 1
+        assert f"{child.name}-{resp.context['object'].id}" in resp.content.decode()
+
+    def test_create_invalid(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(eco_data.design.id, "create"))
+        n = child.model.objects.count()
+        resp = client.post(url, data={})
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, "common/fragments/_object_edit_row.html")
+        assert resp.context["form"].errors
+        assert child.model.objects.count() == n
+
+    def test_update_get(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "update"))
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, "common/fragments/_object_edit_row.html")
+
+    def test_update_post(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "update"))
+        data = child.data(eco_data, prefix=child.instance.id, name="updated")
+        resp = client.post(url, data=data)
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, child.template)
+        child.instance.refresh_from_db()
+        assert child.instance.name == "updated"
+
+    def test_update_invalid(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "update"))
+        resp = client.post(url, data={})
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, "common/fragments/_object_edit_row.html")
+        assert resp.context["form"].errors
+
+    def test_clone(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "clone"))
+        n = child.model.objects.count()
         resp = client.post(url)
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, child.template)
+        assert child.model.objects.count() == n + 1
+        assert resp.context["object"].id != child.instance.id
+
+    def test_delete_get(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "delete"))
+        n = child.model.objects.count()
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assertTemplateUsed(resp, child.template)
+        assert child.model.objects.count() == n
+
+    def test_delete_post(self, eco_data, client, child):
+        url = reverse(f"eco:{child.name}-htmx", args=(child.instance.id, "delete"))
+        resp = client.post(url)
+        assert resp.status_code == 200
         assertTemplateUsed(resp, "common/fragments/_delete_rows.html")
-        assert resp.status_code == 200
-        assert models.Result.objects.count() == init_result_ct + 1
-        url = reverse("eco:result-htmx", args=[result_2.id, "delete"])
-        resp = client.post(url)
-        assert resp.status_code == 200
-        assert models.Result.objects.count() == init_result_ct
-
-        # effect delete
-        url = reverse("eco:effect-htmx", args=[effect.id, "delete"])
-        resp = client.post(url)
-        assertTemplateUsed(resp, "common/fragments/_delete_rows.html")
-        assert resp.status_code == 200
-        assert models.Effect.objects.count() == init_effect_ct + 1
-        url = reverse("eco:effect-htmx", args=[effect_2.id, "delete"])
-        resp = client.post(url)
-        assert resp.status_code == 200
-        assert models.Effect.objects.count() == init_effect_ct
-
-        # cause delete
-        url = reverse("eco:cause-htmx", args=[cause.id, "delete"])
-        resp = client.post(url)
-        assertTemplateUsed(resp, "common/fragments/_delete_rows.html")
-        assert resp.status_code == 200
-        assert models.Cause.objects.count() == init_cause_ct + 1
-        url = reverse("eco:cause-htmx", args=[cause_2.id, "delete"])
-        resp = client.post(url)
-        assert resp.status_code == 200
-        assert models.Cause.objects.count() == init_cause_ct
+        assert not child.model.objects.filter(id=child.instance.id).exists()

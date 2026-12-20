@@ -17,6 +17,8 @@ from ..common.serializers import UnusedSerializer
 from ..study.models import Study
 from . import models, serializers
 
+CACHE_KEY = "eco:api:terms-nested"
+
 
 class TermViewSet(GenericViewSet):
     serializer_class = UnusedSerializer
@@ -28,7 +30,7 @@ class TermViewSet(GenericViewSet):
             df = models.NestedTerm.as_dataframe()
             return FlatExport(df=df, filename="eco-terms")
 
-        export = cacheable(get_nested, "eco:api:terms-nested", "flush" in request.query_params)
+        export = cacheable(get_nested, CACHE_KEY, "flush" in request.query_params)
         return Response(export)
 
 

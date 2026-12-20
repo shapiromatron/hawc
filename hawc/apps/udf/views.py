@@ -41,6 +41,9 @@ class UDFDetailView(LoginRequiredMixin, DetailView):
     template_name = "udf/udf_detail.html"
     model = models.UserDefinedForm
 
+    def get_queryset(self):
+        return super().get_queryset().get_available_udfs(self.request.user)
+
     def get_context_data(self, **kwargs):
         form = dynamic_forms.Schema.model_validate(self.object.schema).to_form()
         kwargs.update(form=form)

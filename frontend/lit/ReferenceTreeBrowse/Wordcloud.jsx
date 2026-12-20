@@ -9,7 +9,6 @@ import {createRoot} from "react-dom/client";
 
 import Loading from "@/shared/components/Loading";
 import VisualToolbar from "@/shared/components/VisualToolbar";
-import $ from "$";
 
 const padding = 0,
     MIN_REFS = 2,
@@ -56,9 +55,9 @@ const padding = 0,
     },
     plot = (el, text) => {
         const data = getWords(text),
-            width = $(el).width(),
+            width = el.clientWidth,
             height = Math.ceil(width * 0.4),
-            toolbarNode = $("<div>");
+            toolbarNode = document.createElement("div");
 
         const svg = d3
             .create("svg")
@@ -107,9 +106,9 @@ const padding = 0,
                 });
         }
 
-        $(el).empty().append(svg.node()).append(toolbarNode);
+        el.replaceChildren(svg.node(), toolbarNode);
 
-        const root = createRoot(toolbarNode.get(0));
+        const root = createRoot(toolbarNode);
         root.render(<VisualToolbar svg={svg.node()} />);
     };
 

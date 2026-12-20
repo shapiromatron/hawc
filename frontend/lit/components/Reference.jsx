@@ -4,8 +4,8 @@ import React, {Component} from "react";
 
 import {ActionLink, ActionsButton} from "@/shared/components/ActionsButton";
 import {markKeywords} from "@/shared/utils/_helpers";
-import Hero from "@/shared/utils/Hero";
 import h from "@/shared/utils/helpers";
+import Hero from "@/shared/utils/Hero";
 import {getReferenceTagListUrl} from "@/shared/utils/urls";
 
 class Reference extends Component {

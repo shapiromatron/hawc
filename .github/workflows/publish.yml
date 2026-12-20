@@ -7,7 +7,7 @@ on:
 
 jobs:
   publish-hawc-client:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     permissions:
       id-token: write
@@ -26,11 +26,13 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           cache-dependency-glob: "**/pyproject.toml"
+      - name: Install just
+        uses: extractions/setup-just@v3
       - name: Install environment
         run: |
           uv sync --all-groups
       - name: Build client
-        run: source .venv/bin/activate && cd client && poe build
+        run: just client-build
       - name: Publish package to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:

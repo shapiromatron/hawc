@@ -24,6 +24,16 @@ DATABASES["default"]["TEST"] = {"NAME": "hawc-test"}
 
 IS_TESTING = True
 
+# tests use a process-local cache so pytest-xdist workers (which each have their own database)
+# never share cached state; tests which require redis should use the `redis_cache` fixture
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "hawc-tests",
+        "TIMEOUT": 60 * 10,
+    }
+}
+
 PRIVATE_DATA_ROOT = PROJECT_ROOT / "tests/data/private-data"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

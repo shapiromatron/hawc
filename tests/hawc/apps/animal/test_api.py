@@ -8,6 +8,7 @@ from hawc.apps.animal import forms, models
 from hawc.apps.assessment.models import Species, Strain
 
 from ..test_utils import check_api_json_data, check_details_of_last_log_entry, get_client
+from ..vocab.data import build_ehv_terms
 
 
 @pytest.mark.django_db
@@ -690,8 +691,9 @@ class TestEndpointCreateApi:
 class TestEndpointApi:
     def test_update_terms_permissions(self, db_keys):
         assessment_id = 1
+        terms = build_ehv_terms()
         url = reverse("animal:api:endpoint-update-terms") + f"?assessment_id={assessment_id}"
-        data = [{"id": 1, "name_term_id": 5}]
+        data = [{"id": 1, "name_term_id": terms.endpoint_name.id}]
 
         # public shouldn't be able to update terms
         client = APIClient()

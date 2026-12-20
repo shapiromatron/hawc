@@ -1,13 +1,35 @@
 import os
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.db import connection
 from django.test import TestCase
 from playwright.sync_api import Page
 
 RUN_INTEGRATION = os.environ.get("INTEGRATION_TESTS") is not None
 if RUN_INTEGRATION:
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+
+
+def run_committed(func: Callable[..., Any], *args, **kwargs) -> Any:
+    """Run func in a new thread (and database connection), so its changes are committed.
+
+    Test cases run inside a transaction which the live server cannot see; use this to create
+    data needed by the browser. The data persists until the database is next reloaded (at the
+    start of the test session).
+    """
+
+    def wrapper():
+        try:
+            return func(*args, **kwargs)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(wrapper).result()
 
 
 def _database_marker(cls):

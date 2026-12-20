@@ -1,10 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
-
-// Global $ mock for the modules that require it
-global.$ = {
-    fn: {},
-    prototype: {},
-};
+import {beforeEach, describe, expect, it} from "bun:test";
 
 // Create a basic DOM structure for testing
 beforeEach(() => {

@@ -6,14 +6,14 @@ following applications installed on your local development system:
 
 - [Git](https://git-scm.com/)
 - [uv](https://docs.astral.sh/uv/)
-- [Node.js](https://nodejs.org) LTS v22
-- [Yarn](https://yarnpkg.com/) < 2
+- [just](https://just.systems/)
+- [Bun](https://bun.sh/) v1.4.5
 - [PostgreSQL](https://www.postgresql.org/) >= 16
 
 When writing code for HAWC, there are a few requirements for code acceptance. We have built-in CI using github actions for enforcement:
 
 - Python code must comply with code formatters and linters: ruff
-- Javascript code must comply with eslint formatters
+- Javascript code must comply with the bun type checker and formatter (`bun check` and `bun fmt`)
 - All unit-test must pass; please write test when contributing new code
 
 See below for more details on how to automatically lint/format your code.
@@ -22,42 +22,20 @@ See below for more details on how to automatically lint/format your code.
 
 HAWC can be developed on Windows, Linux, or Mac. Development on Mac/Linux is preferred as it is more similar to deployment.
 
-Install [uv](https://docs.astral.sh/uv/); either via pip install or following the installation guide on the website.  Using `uv` is not required; you can build using standard Python + pip or Conda, depending on your personal preference.
+Install [uv](https://docs.astral.sh/uv/); either via pip install or following the installation guide on the website.
+
+PostgreSQL is also required for installation; `conda` / `pixi` can help if needed.
 
 ```bash title="Mac/Linux"
-# clone repository; we'll put in ~/dev but you can put anywhere
-mkdir -p ~/dev
-cd ~/dev
-git clone https://github.com/shapiromatron/hawc.git
-
-# create virtual environment
-cd ~/dev/hawc
-uv sync --all-groups
+just sync
 
 # create a PostgreSQL database and superuser
 createuser --superuser --no-password hawc
 createdb -E UTF-8 -U hawc hawc
 ```
 
-For Windows, using Anaconda or Miniconda is preferred for additional dependencies:
-
 ```batch title="Windows"
-:: create a conda environment with our hard to get dependencies
-conda create --name hawc
-conda activate hawc
-conda install python=3.14 postgresql
-conda install -c conda-forge nodejs
-conda install -c conda-forge yarn=1.22.19
-python -m pip install -U uv
-
-:: clone repository; we'll put in dev but you can put anywhere
-mkdir %HOMEPATH%\dev
-cd %HOMEPATH%\dev
-git clone https://github.com/shapiromatron/hawc.git
-
-:: install python requirements
-cd %HOMEPATH%\dev\hawc
-uv sync --all-groups
+just sync
 
 :: setup and start PostgreSQL; in this example we'll put it in dev
 cd %HOMEPATH%\dev
@@ -74,35 +52,31 @@ createdb -T template0 -E UTF8 hawc-test
 
 ## Running the application
 
-After installing hawc above, you can access the hawc application management commands using the `manage` command in your terminal. You can also use `manage.py` on mac or linux; this was done to mirror the django [manage.py](https://docs.djangoproject.com/en/4.1/ref/django-admin/) convention.
+After installing hawc above, you can access the hawc application management commands using the `manage` command in your terminal. You can also use `manage.py` on mac or linux; this was done to mirror the django [manage.py](https://docs.djangoproject.com/en/6.1/ref/django-admin/) convention.
 
 ### Linux/Mac
 
 In the first terminal, let's create our database and then run the python webserver:
 
 ```bash title="Terminal #1"
-# active python virtual environment
-cd ~/dev/hawc
-source ./.venv/bin/activate
-
 # update python/js packages; sync app state with database
-poe sync-dev
+just sync
 
 # run development webserver  (use one of these commands)
-uv run poe run-py
+just dev
 ```
 
-In a second terminal, run the node development webserver for javascript:
+In a second terminal, run the bun development webserver for javascript:
 
 ```bash title="Terminal #2"
 # navigate to frontend folder
 cd ~/dev/hawc/frontend
 
 # install javascript dependencies
-yarn install
+bun install
 
-# start node hot-reloading server
-uv run poe run-py
+# start bun hot-reloading server
+bun run dev
 ```
 
 If you navigate to [localhost](http://127.0.0.1:8000/) and see a website, you're ready to begin coding!
@@ -119,13 +93,13 @@ conda activate hawc
 pg_ctl -D %HOMEPATH%\dev\pgdata -l %HOMEPATH%\dev\pgdata\logs\logfile start
 
 :: update python/js packages; sync app state with database
-poe sync-dev
+just sync
 
 :: run development webserver  (use one of these commands)
-poe run-py
+just dev
 ```
 
-In a second terminal, run the node development webserver for javascript:
+In a second terminal, run the bun development webserver for javascript:
 
 ```batch title="Terminal #2"
 :: activate our environment
@@ -135,10 +109,10 @@ conda activate hawc
 cd %HOMEPATH%\dev\hawc\frontend
 
 :: install javascript dependencies
-yarn install
+bun install
 
-:: start node hot-reloading server
-poe run-js
+:: start bun hot-reloading server
+bun run dev
 ```
 
 If you navigate to [localhost](http://127.0.0.1:8000/) and see a website, you're ready to begin coding!
@@ -149,34 +123,29 @@ There are a number of helpful utility commands available from the command line.
 
 ```bash
 # show all available commands
-poe
+just
 
 # run unit tests
-poe test
-poe test-js
+just test
+just test-js
 
 # run integration tests
-poe test-integration
+just test-integration
 
 # run integration tests with a visible chrome window and debugger
-poe test-integration-debug
+just test-integration-debug
 
-# lint code (show changes required) - all, javascript-only, or python-only
-poe lint
-poe lint-js
-poe lint-py
+# lint code (show changes required) - all, python-only, javascript-only, or html-only
+just lint-all
+just lint
+just lint-js
+just lint-html
 
-# format code (try to make changes) - all,  javascript-only, or python-only
-poe format
-poe format-js
-poe format-py
-```
-
-On Windows; if you created the pgdata folder in %HOMEPATH%\dev, there's a short command to start the database
-
-```bash
-# start postgres db (if pgdata folder is located in %HOMEPATH%\dev)
-poe startdb
+# format code (try to make changes) - all, python-only, javascript-only, or html-only
+just format-all
+just format
+just format-js
+just format-html
 ```
 
 ## Local Settings
@@ -350,7 +319,7 @@ While the standard tests check that the backend views and models interact as des
 
 ```bash title="Mac/Linux"
 # to run all
-poe test-integration-debug
+just test-integration-debug
 
 # or a custom method to run a single test
 export INTEGRATION_TESTS=1
@@ -359,7 +328,7 @@ py.test -sv tests/integration/test_login.py --pdb
 
 ```batch title="Windows"
 :: to run all
-poe test-integration-debug
+just test-integration-debug
 
 :: or a custom method to run a single test
 set INTEGRATION_TESTS=1
@@ -375,7 +344,7 @@ playwright codegen 127.0.0.1:8000
 By default, the integration tests run in "headless" mode, or without a browser being shown. When editing integration tests, use the interactive mode to capture user operations:
 
 ```bash
-poe test-integration-debug
+just test-integration-debug
 
 # use set instead of export on windows
 export INTEGRATION_TESTS=1
@@ -399,10 +368,10 @@ done
 
 - [Python for VS Code](https://marketplace.visualstudio.com/items?itemName=ms-python.python)
 - [Ruff](https://marketplace.visualstudio.com/items?itemName=charliermarsh.ruff)
-- [Biome for VS Code](https://marketplace.visualstudio.com/items?itemName=biomejs.biome)
+- [Bun for VS Code](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode)
 - [Code Spell Checker](https://marketplace.visualstudio.com/items?itemName=streetsidesoftware.code-spell-checker)
 
-When using the recommended settings below, your python and javascript code should automatically format whenever you save to fix most, but not all requirements. In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
+When using the recommended settings below, your python code should automatically format whenever you save to fix most, but not all requirements. Javascript is formatted and checked with bun; run `just format-js` to format and `just lint-js` to check (or `bun fmt` and `bun check` from the `frontend` folder). In addition, you should have pretty good autocompletion. Python type annotations are enabled with warnings, but not enforced; this may change as we continue to annotate the existing codebase. You can add these settings to your overall VSCode settings.json file, or create a [workspace](https://code.visualstudio.com/docs/editor/workspaces) for HAWC and add it to the workspace settings.json file.
 
 ```json
 {
@@ -432,16 +401,6 @@ When using the recommended settings below, your python and javascript code shoul
     "python.testing.pytestEnabled": true,
     "ruff.importStrategy": "fromEnvironment",
     "ruff.nativeServer": "on",
-    "[javascript][javascriptreact]": {
-        "editor.defaultFormatter": "biomejs.biome",
-        "editor.formatOnSave": true,
-        "editor.codeActionsOnSave": {
-            "source.organizeImports.biome": "always",
-            "source.fixAll": "always"
-        }
-    },
-    "biome.lsp.bin": "./frontend/node_modules/.bin/biome",
-    "biome.configurationPath": "./frontend/biome.json",
     "[markdown]": {
         "editor.formatOnSave": true,
         "editor.wordWrap": "bounded",
@@ -502,14 +461,14 @@ You may need to do this periodically if your data is stale.
 To generate a report on the lines of code, install [cloc](https://github.com/AlDanial/cloc) and then run the make command:
 
 ```bash
-poe loc
+just loc
 ```
 
 ### Testing the client
 
 Most tests for the `hawc-client` package are integrated into our standard test suite using pytest. However, the interactive tests which require interacting with the HTML DOM to download figures and images couldn't be integrated into the standard test suite without significant effort. Therefore, it requires manually running a test using our test fixture.
 
-To run this script, start the django webserver using the hawc-fixture database. It must be running on port 8000, and the django webserver as well as the node javascript server. Make sure that the django debug toolbar is not enabled:
+To run this script, start the django webserver using the hawc-fixture database. It must be running on port 8000, and the django webserver as well as the bun javascript server. Make sure that the django debug toolbar is not enabled:
 
 ```bash
 export "DJANGO_SETTINGS_MODULE=hawc.main.settings.unittest"

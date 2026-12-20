@@ -2,7 +2,9 @@ import re
 
 from playwright.sync_api import expect
 
-from .common import PlaywrightTestCase
+from tests.hawc.apps.vocab.data import build_ehv_terms
+
+from .common import PlaywrightTestCase, run_committed
 
 
 class TestBioassay(PlaywrightTestCase):
@@ -36,6 +38,7 @@ class TestBioassay(PlaywrightTestCase):
 
     def test_write(self):
         page = self.page
+        endpoint_name_id = run_committed(lambda: build_ehv_terms().endpoint_name.id)
         page.goto(self.live_server_url)
         self.login_and_goto_url(page, f"{self.live_server_url}/study/1/", "team@hawcproject.org")
         page.locator("text=Actions").click()
@@ -89,8 +92,10 @@ class TestBioassay(PlaywrightTestCase):
         page.locator("text=Update").nth(2).click()
 
         expect(page).to_have_url(re.compile(r"/ani/dosing-regime/\d+/update/"))
-        expect(page.locator("text=Add new representation")).to_be_visible()
+        # wait for the dose-groups table to be built before adding a representation
+        expect(page.locator("#dose-unit-0")).to_be_visible()
         page.get_by_role("link", name="Add new representation").click()
+        expect(page.locator("#dose-unit-1")).to_be_visible()
 
         page.locator("#dose-unit-1").select_option("2")
         page.locator("#dose_0").nth(1).fill("0")
@@ -105,7 +110,7 @@ class TestBioassay(PlaywrightTestCase):
 
         # create endpoint
         expect(page).to_have_url(re.compile(r"/ani/animal-group/\d+/endpoint/create/"))
-        page.locator('[placeholder="Enter term ID"]').fill("5")
+        page.locator('[placeholder="Enter term ID"]').fill(str(endpoint_name_id))
         page.locator("text=Load ID").click()
         page.locator('input[name="response_units"]').fill("mg")
         page.locator('input[name="form-0-n"]').fill("10")

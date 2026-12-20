@@ -2,9 +2,10 @@ import Quill from "quill";
 import "@/shared/smartTags/QuillSmartInline";
 import "@/shared/smartTags/QuillSmartTag";
 
+import $ from "$";
+
 import SmartTagModal from "@/shared/smartTags/QuillSmartTagModal";
 import SmartTagContainer from "@/shared/smartTags/SmartTagContainer";
-import $ from "$";
 
 import "quill/dist/quill.snow.css";
 
