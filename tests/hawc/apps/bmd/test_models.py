@@ -123,9 +123,25 @@ class TestSession:
         legacy.selected = {"version": 1, "model_id": None}
         assert models.Session.get_selected_model(legacy)["model"] is None
 
-    def test_set_selected_model_invalidates_cache(self, bmd_executed):
-        # signal handler clears endpoint cache on save/delete
+    def test_signals_invalidate_endpoint_cache(self, bmd_executed):
         endpoint = bmd_executed.endpoint
-        endpoint.get_json()
+        session_id = bmd_executed.id
+        # the legacy fixture session is also cached; look only at the current-version one
+        bmds = lambda: [  # noqa: E731
+            b for b in endpoint.get_json(json_encode=False)["bmds"] if b["version"] == 2
+        ]
+
+        # prime the cache; only active sessions are listed, and this one isn't active yet
+        assert bmds() == []
+
+        # selecting a model and saving clears the cache
+        bmd_executed.set_selected_model(constants.SelectedModel(model_index=0))
+        bmd_executed.save()
+        data = bmds()
+        assert len(data) == 1
+        assert data[0]["model"] is not None
+
+        # deleting clears it again
         bmd_executed.delete()
-        assert not models.Session.objects.filter(id=bmd_executed.id).exists()
+        assert not models.Session.objects.filter(id=session_id).exists()
+        assert bmds() == []
