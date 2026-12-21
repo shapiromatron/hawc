@@ -5,7 +5,7 @@ from model_bakery import baker
 from hawc.apps.invitro import models
 from hawc.apps.study.models import Study
 
-from ..test_utils import check_details_of_last_log_entry, get_client
+from ..test_utils import check_details_of_last_log_entry
 from .data import build_invitro_data
 
 JSON = "?format=json"
@@ -244,29 +244,31 @@ class TestCleanupViewSets:
         assert obj.name == "updated"
 
 
-def generic_perm_tester(name: str, data: dict, study_id: int, update: dict) -> None:
+def generic_perm_tester(make_client, iv_roles, name: str, data: dict, study, update: dict) -> None:
     """
     Check that only users who can edit the study can write.
 
-    Reviewers and anonymous users cannot create, update or delete. When the study is locked,
-    team members cannot write either, but project managers still can.
+    Anonymous users, non-members and reviewers cannot create, update or delete. When the study is
+    locked, team members cannot write either, but project managers still can.
     """
+    outsiders = [make_client(user, api=True) for user in (None, iv_roles.other, iv_roles.reviewer)]
     list_url = reverse(f"invitro:api:{name}-list")
-    for client in (get_client("reviewer", api=True), get_client(api=True)):
+    for client in outsiders:
         assert client.post(list_url, data, format="json").status_code == 403
 
-    obj = create(get_client("team", api=True), name, data)
+    team = make_client(iv_roles.team, api=True)
+    obj = create(team, name, data)
     url = reverse(f"invitro:api:{name}-detail", args=(obj["id"],))
-    for client in (get_client("reviewer", api=True), get_client(api=True)):
+    for client in outsiders:
         assert client.patch(url, update, format="json").status_code == 403
         assert client.delete(url).status_code == 403
 
-    Study.objects.filter(id=study_id).update(editable=False)
-    team = get_client("team", api=True)
+    Study.objects.filter(id=study.id).update(editable=False)
     assert team.post(list_url, data, format="json").status_code == 403
     assert team.patch(url, update, format="json").status_code == 403
     assert team.delete(url).status_code == 403
-    assert get_client("pm", api=True).patch(url, update, format="json").status_code == 200
+    pm = make_client(iv_roles.pm, api=True)
+    assert pm.patch(url, update, format="json").status_code == 200
 
 
 def check_fixed_parent(client, name: str, obj_id: int, field: str, other_id: int) -> None:
@@ -277,12 +279,9 @@ def check_fixed_parent(client, name: str, obj_id: int, field: str, other_id: int
     assert field in response.data
 
 
-def other_study(study_id: int) -> int:
+def other_study(iv_data) -> int:
     """Create another study in the same assessment, which the same users can edit."""
-    study = Study.objects.get(id=study_id)
-    study.id = study.pk = None
-    study.save()
-    return study.id
+    return baker.make("study.Study", assessment=iv_data.assessment, in_vitro=True).id
 
 
 def generic_crud_tester(client, name: str, model, data: dict, update: dict) -> None:
@@ -337,28 +336,25 @@ def cell_type_data(study_id: int) -> dict:
     }
 
 
-def experiment_data(study_id: int, cell_type_id: int) -> dict:
+def experiment_data(iv_data, study_id: int | None = None, cell_type_id: int | None = None) -> dict:
     return {
-        "study": study_id,
+        "study": study_id or iv_data.study.id,
         "name": "Sertoli cell exposure",
-        "cell_type": cell_type_id,
+        "cell_type": cell_type_id or iv_data.cell_type.id,
         "transfection": "not applicable",
         "serum": "10% FBS",
         "metabolic_activation": "nr",
         "has_vehicle_control": True,
         "vehicle_control": "medium",
-        "dose_units": 2,
+        "dose_units": iv_data.dose_units.id,
     }
 
 
-def endpoint_data(client, study_id: int) -> dict:
-    """Create a chemical, cell type and experiment, and return a minimal endpoint payload."""
-    chemical = create(client, "chemical", chemical_data(study_id))
-    cell_type = create(client, "celltype", cell_type_data(study_id))
-    experiment = create(client, "experiment", experiment_data(study_id, cell_type["id"]))
+def endpoint_data(iv_data) -> dict:
+    """A minimal endpoint payload for the experiment and chemical of `iv_data`."""
     return {
-        "experiment": experiment["id"],
-        "chemical": chemical["id"],
+        "experiment": iv_data.experiment.id,
+        "chemical": iv_data.chemical.id,
         "name": "Cell viability",
         "assay_type": "Trypan blue exclusion",
         "short_description": "cell viability (trypan blue)",
@@ -369,12 +365,14 @@ def endpoint_data(client, study_id: int) -> dict:
 
 @pytest.mark.django_db
 class TestIVChemicalViewSet:
-    def test_permissions(self, db_keys):
-        study_id = db_keys.study_working
-        generic_perm_tester("chemical", chemical_data(study_id), study_id, {"purity": "99%"})
+    def test_permissions(self, iv_data, iv_roles, make_client):
+        data = chemical_data(iv_data.study.id)
+        generic_perm_tester(
+            make_client, iv_roles, "chemical", data, iv_data.study, {"purity": "99%"}
+        )
 
-    def test_bad_requests(self, db_keys):
-        client = get_client("team", api=True)
+    def test_bad_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
         url = reverse("invitro:api:chemical-list")
 
         response = client.post(url, {}, format="json")
@@ -389,24 +387,24 @@ class TestIVChemicalViewSet:
         }
 
         # the study cannot change, even to another study the user can edit
-        chemical = create(client, "chemical", chemical_data(db_keys.study_working))
-        other_id = other_study(db_keys.study_working)
-        check_fixed_parent(client, "chemical", chemical["id"], "study", other_id)
+        check_fixed_parent(client, "chemical", iv_data.chemical.id, "study", other_study(iv_data))
 
-    def test_valid_requests(self, db_keys):
-        client = get_client("team", api=True)
-        data = chemical_data(db_keys.study_working)
+    def test_valid_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
+        data = chemical_data(iv_data.study.id)
         generic_crud_tester(client, "chemical", models.IVChemical, data, {"purity": "99%"})
 
 
 @pytest.mark.django_db
 class TestIVCellTypeViewSet:
-    def test_permissions(self, db_keys):
-        study_id = db_keys.study_working
-        generic_perm_tester("celltype", cell_type_data(study_id), study_id, {"strain": "Wistar"})
+    def test_permissions(self, iv_data, iv_roles, make_client):
+        data = cell_type_data(iv_data.study.id)
+        generic_perm_tester(
+            make_client, iv_roles, "celltype", data, iv_data.study, {"strain": "Wistar"}
+        )
 
-    def test_bad_requests(self, db_keys):
-        client = get_client("team", api=True)
+    def test_bad_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
         url = reverse("invitro:api:celltype-list")
 
         response = client.post(url, {}, format="json")
@@ -421,35 +419,30 @@ class TestIVCellTypeViewSet:
             "source",
         }
 
-        # the study cannot change
-        cell_type = create(client, "celltype", cell_type_data(db_keys.study_working))
-        other_id = other_study(db_keys.study_working)
-        check_fixed_parent(client, "celltype", cell_type["id"], "study", other_id)
-
-        response = client.post(
-            url, {**cell_type_data(db_keys.study_working), "sex": "x"}, format="json"
-        )
+        response = client.post(url, {**cell_type_data(iv_data.study.id), "sex": "x"}, format="json")
         assert response.status_code == 400
         assert "sex" in response.data
 
-    def test_valid_requests(self, db_keys):
-        client = get_client("team", api=True)
-        data = cell_type_data(db_keys.study_working)
+        # the study cannot change
+        check_fixed_parent(client, "celltype", iv_data.cell_type.id, "study", other_study(iv_data))
+
+    def test_valid_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
+        data = cell_type_data(iv_data.study.id)
         generic_crud_tester(client, "celltype", models.IVCellType, data, {"strain": "Wistar"})
 
 
 @pytest.mark.django_db
 class TestIVExperimentViewSet:
-    def test_permissions(self, db_keys):
-        study_id = db_keys.study_working
-        cell_type = create(get_client("team", api=True), "celltype", cell_type_data(study_id))
-        data = experiment_data(study_id, cell_type["id"])
-        generic_perm_tester("experiment", data, study_id, {"serum": "5% FBS"})
+    def test_permissions(self, iv_data, iv_roles, make_client):
+        data = experiment_data(iv_data)
+        generic_perm_tester(
+            make_client, iv_roles, "experiment", data, iv_data.study, {"serum": "5% FBS"}
+        )
 
-    def test_bad_requests(self, db_keys):
-        client = get_client("team", api=True)
+    def test_bad_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
         url = reverse("invitro:api:experiment-list")
-        study_id = db_keys.study_working
 
         response = client.post(url, {}, format="json")
         assert response.status_code == 400
@@ -463,47 +456,42 @@ class TestIVExperimentViewSet:
         }
 
         # the cell type must come from the experiment's study
-        foreign_cell_type = create(client, "celltype", cell_type_data(other_study(study_id)))
+        foreign_cell_type = create(client, "celltype", cell_type_data(other_study(iv_data)))
         response = client.post(
-            url, experiment_data(study_id, foreign_cell_type["id"]), format="json"
+            url, experiment_data(iv_data, cell_type_id=foreign_cell_type["id"]), format="json"
         )
         assert response.status_code == 400
         assert "cell_type" in response.data
 
         # ... also when only the cell type changes on update
-        cell_type = create(client, "celltype", cell_type_data(study_id))
-        experiment = create(client, "experiment", experiment_data(study_id, cell_type["id"]))
-        response = client.patch(
-            reverse("invitro:api:experiment-detail", args=(experiment["id"],)),
-            {"cell_type": foreign_cell_type["id"]},
-            format="json",
-        )
+        detail_url = reverse("invitro:api:experiment-detail", args=(iv_data.experiment.id,))
+        response = client.patch(detail_url, {"cell_type": foreign_cell_type["id"]}, format="json")
         assert response.status_code == 400
         assert "cell_type" in response.data
 
         # the study cannot change
-        check_fixed_parent(client, "experiment", experiment["id"], "study", other_study(study_id))
+        check_fixed_parent(
+            client, "experiment", iv_data.experiment.id, "study", other_study(iv_data)
+        )
 
-    def test_valid_requests(self, db_keys):
-        client = get_client("team", api=True)
-        study_id = db_keys.study_working
-        cell_type = create(client, "celltype", cell_type_data(study_id))
-        data = experiment_data(study_id, cell_type["id"])
+    def test_valid_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
+        data = experiment_data(iv_data)
         generic_crud_tester(client, "experiment", models.IVExperiment, data, {"serum": "5% FBS"})
 
 
 @pytest.mark.django_db
 class TestIVEndpointViewSet:
-    def test_permissions(self, db_keys):
-        study_id = db_keys.study_working
-        data = endpoint_data(get_client("team", api=True), study_id)
-        generic_perm_tester("endpoint", data, study_id, {"name": "Viability"})
+    def test_permissions(self, iv_data, iv_roles, make_client):
+        data = endpoint_data(iv_data)
+        generic_perm_tester(
+            make_client, iv_roles, "endpoint", data, iv_data.study, {"name": "Viability"}
+        )
 
-    def test_bad_requests(self, db_keys):
-        client = get_client("team", api=True)
+    def test_bad_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
         url = reverse("invitro:api:endpoint-list")
-        study_id = db_keys.study_working
-        endpoint = endpoint_data(client, study_id)
+        endpoint = endpoint_data(iv_data)
 
         response = client.post(url, {}, format="json")
         assert response.status_code == 400
@@ -517,14 +505,14 @@ class TestIVEndpointViewSet:
         }
 
         # the chemical must come from the experiment's study
-        foreign_chemical = create(client, "chemical", chemical_data(other_study(study_id)))
+        foreign_chemical = create(client, "chemical", chemical_data(other_study(iv_data)))
         response = client.post(url, {**endpoint, "chemical": foreign_chemical["id"]}, format="json")
         assert response.status_code == 400
         assert "chemical" in response.data
 
         # the category must come from the experiment's assessment
         foreign_category = models.IVEndpointCategory.create_tag(
-            db_keys.assessment_final, name="other assessment"
+            baker.make("assessment.Assessment").id, name="other assessment"
         )
         response = client.post(url, {**endpoint, "category": foreign_category.id}, format="json")
         assert response.status_code == 400
@@ -546,12 +534,11 @@ class TestIVEndpointViewSet:
         assert "groups" in response.data
 
         # on update, NOEL and LOEL index the existing groups unless new ones are sent
-        created = create(client, "endpoint", {**endpoint, "groups": [{"dose": 0}, {"dose": 1}]})
-        detail_url = reverse("invitro:api:endpoint-detail", args=(created["id"],))
-        response = client.patch(detail_url, {"NOEL": 2}, format="json")
+        detail_url = reverse("invitro:api:endpoint-detail", args=(iv_data.endpoint.id,))
+        response = client.patch(detail_url, {"NOEL": 3}, format="json")
         assert response.status_code == 400
         assert "NOEL" in response.data
-        response = client.patch(detail_url, {"groups": [{"dose": 0}], "LOEL": 1}, format="json")
+        response = client.patch(detail_url, {"groups": [{"dose": 0}]}, format="json")
         assert response.status_code == 400
         assert "LOEL" in response.data
 
@@ -564,22 +551,17 @@ class TestIVEndpointViewSet:
         assert "value" in response.data["benchmarks"][0]
 
         # the experiment cannot change
-        other_experiment = create(
-            client,
-            "experiment",
-            experiment_data(
-                study_id, models.IVExperiment.objects.get(id=endpoint["experiment"]).cell_type_id
-            ),
+        other_experiment = create(client, "experiment", experiment_data(iv_data))
+        check_fixed_parent(
+            client, "endpoint", iv_data.endpoint.id, "experiment", other_experiment["id"]
         )
-        check_fixed_parent(client, "endpoint", created["id"], "experiment", other_experiment["id"])
 
-    def test_valid_requests(self, db_keys):
-        client = get_client("team", api=True)
-        study_id = db_keys.study_working
-        category = models.IVEndpointCategory.create_tag(db_keys.assessment_working, name="cat")
+    def test_valid_requests(self, iv_data, iv_roles, make_client):
+        client = make_client(iv_roles.team, api=True)
+        other_tag = baker.make("assessment.EffectTag", name="other-tag", slug="other-tag")
         data = {
-            **endpoint_data(client, study_id),
-            "category": category.id,
+            **endpoint_data(iv_data),
+            "category": iv_data.category.id,
             "variance_type": 1,
             "response_units": "%",
             "observation_time": "24",
@@ -587,7 +569,7 @@ class TestIVEndpointViewSet:
             "NOEL": 1,
             "LOEL": 2,
             "additional_fields": '{"replicates": 3}',
-            "effects": ["tag1"],
+            "effects": [iv_data.effect_tag.name],
             "groups": [
                 {"dose": 0, "n": 3, "response": 100, "variance": 2},
                 {"dose": 10, "n": 3, "response": 98, "variance": 3},
@@ -608,15 +590,15 @@ class TestIVEndpointViewSet:
         check_details_of_last_log_entry(endpoint["id"], "Created")
         assert [group["dose_group_id"] for group in endpoint["groups"]] == [0, 1, 2]
         instance = models.IVEndpoint.objects.get(id=endpoint["id"])
-        assert instance.assessment_id == db_keys.assessment_working
-        assert instance.category_id == category.id
+        assert instance.assessment_id == iv_data.assessment.id
+        assert instance.category_id == iv_data.category.id
         assert list(instance.groups.values_list("dose_group_id", "dose")) == [
             (0, 0.0),
             (1, 10.0),
             (2, 100.0),
         ]
         assert list(instance.benchmarks.values_list("benchmark", "value")) == [("IC50", 150.0)]
-        assert list(instance.effects.values_list("name", flat=True)) == ["tag1"]
+        assert list(instance.effects.all()) == [iv_data.effect_tag]
 
         # the read serializer still serves the full record
         url = reverse("invitro:api:endpoint-detail", args=(endpoint["id"],))
@@ -648,7 +630,7 @@ class TestIVEndpointViewSet:
                 "LOEL": 0,
                 "groups": [{"dose": 5}],
                 "benchmarks": [],
-                "effects": ["tag2"],
+                "effects": [other_tag.name],
             },
             format="json",
         )
@@ -657,7 +639,7 @@ class TestIVEndpointViewSet:
             (group_ids[0], 0, 5.0)
         ]
         assert instance.benchmarks.count() == 0
-        assert list(instance.effects.values_list("name", flat=True)) == ["tag2"]
+        assert list(instance.effects.all()) == [other_tag]
 
         # delete removes the endpoint with its children
         response = client.delete(url)
@@ -665,3 +647,19 @@ class TestIVEndpointViewSet:
         check_details_of_last_log_entry(endpoint["id"], "Deleted")
         assert not models.IVEndpoint.objects.filter(id=endpoint["id"]).exists()
         assert not models.IVEndpointGroup.objects.filter(endpoint_id=endpoint["id"]).exists()
+
+    def test_duplicate_dose_group_ids(self, iv_data, iv_roles, make_client):
+        # older data may hold two groups at the same position; replacing groups removes extras
+        duplicate = baker.make(
+            "invitro.IVEndpointGroup", endpoint=iv_data.endpoint, dose_group_id=1, dose=20
+        )
+        url = reverse("invitro:api:endpoint-detail", args=(iv_data.endpoint.id,))
+        groups = [{"dose": 0}, {"dose": 10}, {"dose": 100}]
+        response = make_client(iv_roles.team, api=True).patch(
+            url, {"groups": groups}, format="json"
+        )
+        assert response.status_code == 200, response.data
+        assert list(iv_data.endpoint.groups.values_list("id", flat=True)) == [
+            group.id for group in iv_data.groups
+        ]
+        assert not models.IVEndpointGroup.objects.filter(id=duplicate.id).exists()

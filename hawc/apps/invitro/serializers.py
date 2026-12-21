@@ -184,10 +184,13 @@ class FixedParentMixin:
 
     parent_field: ClassVar[str]
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if not hasattr(cls, "parent_field"):
+            raise TypeError(f"{cls.__name__} must define parent_field")
+
     def validate(self, data):
-        field = getattr(self, "parent_field", None)
-        if field is None:
-            raise NotImplementedError(f"{type(self).__name__} must define parent_field")
+        field = self.parent_field
         if self.instance is not None and field in data:
             if data[field] != getattr(self.instance, field):
                 raise serializers.ValidationError({field: "Cannot be changed after creation."})
@@ -311,16 +314,21 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
 
     def _save_children(self, instance, groups, benchmarks):
         if groups is not None:
-            existing = {group.dose_group_id: group for group in instance.groups.all()}
+            # the database allows duplicate positions; reuse the first row at each position
+            existing = {}
+            for group in instance.groups.order_by("id"):
+                existing.setdefault(group.dose_group_id, group)
+            kept_ids = []
             for dose_group_id, data in enumerate(groups):
                 group = models.IVEndpointGroup(
                     endpoint=instance, dose_group_id=dose_group_id, **data
                 )
-                if previous := existing.pop(dose_group_id, None):
+                if previous := existing.get(dose_group_id):
                     # overwrite every field, but keep the ID that visualizations refer to
                     group.id = previous.id
                 group.save()
-            instance.groups.filter(id__in=[group.id for group in existing.values()]).delete()
+                kept_ids.append(group.id)
+            instance.groups.exclude(id__in=kept_ids).delete()
         if benchmarks is not None:
             instance.benchmarks.all().delete()
             for benchmark in benchmarks:
