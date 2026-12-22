@@ -156,3 +156,11 @@ class TestCleanupSerializers:
             "study_short_citation",
             *models.IVChemical.TEXT_CLEANUP_FIELDS,
         }
+
+
+class TestFixedParentMixin:
+    def test_parent_field_required(self):
+        with pytest.raises(TypeError, match="Invalid must define parent_field"):
+
+            class Invalid(serializers.FixedParentMixin):
+                pass

@@ -8,6 +8,7 @@ from ..assessment.api import user_can_edit_object
 from ..assessment.models import DoseUnits, DSSTox
 from ..assessment.serializers import DSSToxSerializer, RelatedEffectTagSerializer
 from ..common.api import DynamicFieldsMixin
+from ..common.api.fields import RichTextMixin
 from ..common.helper import SerializerHelper
 from ..common.serializers import get_matching_instance, get_matching_instances
 from ..study.models import Study
@@ -16,7 +17,9 @@ from ..vocab.constants import VocabularyTermType
 from . import forms, models
 
 
-class ExperimentSerializer(serializers.ModelSerializer):
+class ExperimentSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("description",)
+
     study = StudySerializer(required=False, read_only=True)
     dtxsid = DSSToxSerializer(required=False, read_only=True)
 
@@ -82,7 +85,9 @@ class AnimalGroupRelationSerializer(serializers.ModelSerializer):
         fields = ("id", "name")
 
 
-class DosingRegimeSerializer(serializers.ModelSerializer):
+class DosingRegimeSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("description",)
+
     doses = DosesSerializer(many=True, required=True)
     dosed_animals = AnimalGroupRelationSerializer(required=False)
 
@@ -131,7 +136,9 @@ class DosingRegimeSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class AnimalGroupSerializer(serializers.ModelSerializer):
+class AnimalGroupSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("comments",)
+
     experiment = ExperimentSerializer(required=False)
     dosing_regime = DosingRegimeSerializer(allow_null=True, default=None)
     parents = AnimalGroupRelationSerializer(many=True, required=False)
@@ -236,7 +243,9 @@ class EndpointGroupSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class EndpointSerializer(serializers.ModelSerializer):
+class EndpointSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("results_notes", "endpoint_notes")
+
     assessment = serializers.PrimaryKeyRelatedField(read_only=True)
     animal_group = AnimalGroupSerializer(read_only=True, required=False)
     name = serializers.CharField(required=False)

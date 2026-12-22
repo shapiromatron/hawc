@@ -7,6 +7,7 @@ from plotly.subplots import make_subplots
 from rest_framework import serializers
 
 from ...services.epa.dsstox import DssSubstance
+from ..common.api.fields import RichTextMixin
 from ..common.serializers import FlexibleChoiceField
 from ..study.models import Study
 from . import constants, models
@@ -31,7 +32,14 @@ class DSSToxSerializer(serializers.ModelSerializer):
         return models.DSSTox.objects.create(dtxsid=substance.dtxsid, content=substance.content)
 
 
-class AssessmentSerializer(serializers.ModelSerializer):
+class AssessmentSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = (
+        "assessment_objective",
+        "authors",
+        "conflicts_of_interest",
+        "funding_source",
+    )
+
     rob_name = serializers.CharField(source="get_rob_name_display", read_only=True)
     dtxsids = DSSToxSerializer(many=True, read_only=True)
     dtxsids_ids = serializers.PrimaryKeyRelatedField(

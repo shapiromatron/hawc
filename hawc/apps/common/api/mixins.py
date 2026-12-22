@@ -6,6 +6,8 @@ from rest_framework import status
 from rest_framework.exceptions import ValidationError as DrfValidationError
 from rest_framework.response import Response
 
+from .fields import RichTextField
+
 
 class ListUpdateModelMixin:
     """
@@ -65,6 +67,11 @@ class ListUpdateModelMixin:
         for field_name, field in serializer.fields.items():
             if field_name in data and not field.read_only:
                 value = data[field_name]
+                if isinstance(field, RichTextField):
+                    try:
+                        value = field.run_validation(value)
+                    except DrfValidationError as err:
+                        raise DrfValidationError({field_name: err.detail}) from None
                 if validator := getattr(serializer, f"validate_{field_name}", None):
                     try:
                         value = validator(value)

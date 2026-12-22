@@ -9,6 +9,7 @@ from rest_framework import serializers
 from ..assessment.api.serializers import AssessmentRootedSerializer
 from ..assessment.serializers import DSSToxSerializer, RelatedEffectTagSerializer
 from ..common.api import DynamicFieldsMixin
+from ..common.api.fields import RichTextMixin
 from ..common.helper import SerializerHelper
 from ..study.serializers import StudySerializer
 from . import models
@@ -28,7 +29,9 @@ class IVCellTypeSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class IVExperimentSerializer(serializers.ModelSerializer):
+class IVExperimentSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("cell_notes", "dosing_notes")
+
     study = StudySerializer()
     cell_type = IVCellTypeSerializer()
     url = serializers.CharField(source="get_absolute_url", read_only=True)
@@ -42,7 +45,9 @@ class IVExperimentSerializer(serializers.ModelSerializer):
         depth = 1
 
 
-class _IVChemicalSerializer(serializers.ModelSerializer):
+class _IVChemicalSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("purity_confirmed_notes", "dilution_storage_notes")
+
     url = serializers.CharField(source="get_absolute_url", read_only=True)
     url_update = serializers.CharField(source="get_update_url", read_only=True)
     url_delete = serializers.CharField(source="get_delete_url", read_only=True)
@@ -95,7 +100,9 @@ class IVEndpointCategory(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class IVEndpointSerializer(serializers.ModelSerializer):
+class IVEndpointSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("endpoint_notes", "result_notes")
+
     assessment = serializers.PrimaryKeyRelatedField(read_only=True)
     url = serializers.CharField(source="get_absolute_url", read_only=True)
     url_update = serializers.CharField(source="get_update_url", read_only=True)
@@ -125,7 +132,9 @@ class IVEndpointSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-class MiniIVEndpointSerializer(serializers.ModelSerializer):
+class MiniIVEndpointSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("endpoint_notes", "result_notes")
+
     experiment = serializers.PrimaryKeyRelatedField(read_only=True)
     chemical = _IVChemicalSerializer()
     groups = serializers.PrimaryKeyRelatedField(read_only=True, many=True)
@@ -199,7 +208,9 @@ class FixedParentMixin:
         return super().validate(data)
 
 
-class IVChemicalWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+class IVChemicalWriteSerializer(RichTextMixin, FixedParentMixin, serializers.ModelSerializer):
+    rich_text_fields = ("purity_confirmed_notes", "dilution_storage_notes")
+
     parent_field = "study"
 
     class Meta:
@@ -215,7 +226,9 @@ class IVCellTypeWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
         fields = "__all__"
 
 
-class IVExperimentWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+class IVExperimentWriteSerializer(RichTextMixin, FixedParentMixin, serializers.ModelSerializer):
+    rich_text_fields = ("cell_notes", "dosing_notes")
+
     parent_field = "study"
 
     def validate(self, data):
@@ -261,7 +274,7 @@ class IVBenchmarkWriteSerializer(FiniteFloatModelSerializer):
         exclude = ("endpoint",)
 
 
-class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
+class IVEndpointWriteSerializer(RichTextMixin, FixedParentMixin, serializers.ModelSerializer):
     """
     Create or update an endpoint with its dose groups and benchmarks.
 
@@ -270,6 +283,8 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
     replaces the existing ones; dose groups keep their database IDs by position, so saved
     visualization settings that refer to them still apply.
     """
+
+    rich_text_fields = ("endpoint_notes", "result_notes")
 
     parent_field = "experiment"
 

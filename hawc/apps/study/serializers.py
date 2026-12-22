@@ -5,6 +5,7 @@ from rest_framework import exceptions, serializers
 from ..assessment.models import Assessment
 from ..assessment.serializers import AssessmentMiniSerializer
 from ..common.api import DynamicFieldsMixin
+from ..common.api.fields import RichTextMixin
 from ..common.helper import SerializerHelper, tryParseInt
 from ..common.serializers import IdLookupMixin
 from ..lit.constants import ReferenceDatabase
@@ -15,7 +16,9 @@ from ..riskofbias.serializers import AssessmentRiskOfBiasSerializer, FinalRiskOf
 from . import models
 
 
-class StudySerializer(IdLookupMixin, serializers.ModelSerializer):
+class StudySerializer(RichTextMixin, IdLookupMixin, serializers.ModelSerializer):
+    rich_text_fields = ("summary",)
+
     def to_representation(self, instance):
         ret = super().to_representation(instance)
         ret["coi_reported"] = instance.get_coi_reported_display()
@@ -101,7 +104,9 @@ class VerboseStudySerializer(StudySerializer):
         fields = "__all__"
 
 
-class StudyFromIdentifierSerializer(serializers.ModelSerializer):
+class StudyFromIdentifierSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("summary",)
+
     db_type = serializers.ChoiceField(choices=["PUBMED", "HERO"], write_only=True)
     db_id = serializers.CharField(write_only=True)
     assessment_id = serializers.PrimaryKeyRelatedField(
@@ -158,7 +163,9 @@ class StudyFromIdentifierSerializer(serializers.ModelSerializer):
         }
 
 
-class StudyCleanupFieldsSerializer(DynamicFieldsMixin, serializers.ModelSerializer):
+class StudyCleanupFieldsSerializer(RichTextMixin, DynamicFieldsMixin, serializers.ModelSerializer):
+    rich_text_fields = ("summary",)
+
     class Meta:
         model = models.Study
         cleanup_fields = model.TEXT_CLEANUP_FIELDS
