@@ -1,6 +1,8 @@
 import json
+import math
 from typing import ClassVar
 
+from django.db import models as django_models
 from django.db import transaction
 from rest_framework import serializers
 
@@ -8,6 +10,7 @@ from ..assessment.api.serializers import AssessmentRootedSerializer
 from ..assessment.serializers import DSSToxSerializer, RelatedEffectTagSerializer
 from ..common.api import DynamicFieldsMixin
 from ..common.helper import SerializerHelper
+from ..common.validators import validate_strict_json
 from ..study.serializers import StudySerializer
 from . import models
 
@@ -229,14 +232,31 @@ class IVExperimentWriteSerializer(FixedParentMixin, serializers.ModelSerializer)
         fields = "__all__"
 
 
-class IVEndpointGroupWriteSerializer(serializers.ModelSerializer):
+class FiniteFloatField(serializers.FloatField):
+    """Reject NaN and infinity, as form fields do; JSON responses cannot include them."""
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if not math.isfinite(value):
+            self.fail("invalid")
+        return value
+
+
+class FiniteFloatModelSerializer(serializers.ModelSerializer):
+    serializer_field_mapping = {
+        **serializers.ModelSerializer.serializer_field_mapping,
+        django_models.FloatField: FiniteFloatField,
+    }
+
+
+class IVEndpointGroupWriteSerializer(FiniteFloatModelSerializer):
     class Meta:
         model = models.IVEndpointGroup
         exclude = ("endpoint",)
         read_only_fields = ("dose_group_id",)
 
 
-class IVBenchmarkWriteSerializer(serializers.ModelSerializer):
+class IVBenchmarkWriteSerializer(FiniteFloatModelSerializer):
     class Meta:
         model = models.IVBenchmark
         exclude = ("endpoint",)
@@ -273,6 +293,10 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
     def validate_benchmarks(self, value):
         return self._validate_complete("benchmarks", IVBenchmarkWriteSerializer, value)
 
+    def validate_additional_fields(self, value):
+        validate_strict_json(value)
+        return value
+
     def validate(self, data):
         data = super().validate(data)
         experiment = data.get("experiment", getattr(self.instance, "experiment", None))
@@ -290,22 +314,16 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
                     {"category": "Category must belong to the experiment's assessment."}
                 )
 
-        if "additional_fields" in data:
-            try:
-                json.loads(data["additional_fields"])
-            except ValueError as err:
-                raise serializers.ValidationError(
-                    {"additional_fields": "Must be valid JSON."}
-                ) from err
-
         if "groups" in data:
-            num_groups = len(data["groups"])
+            valid_ids = list(range(len(data["groups"])))
         elif self.instance:
-            num_groups = self.instance.groups.count()
+            # older data may have gaps or duplicates, so use the stored positions
+            valid_ids = sorted(set(self.instance.groups.values_list("dose_group_id", flat=True)))
         else:
-            num_groups = 0
-        valid_ids = list(range(num_groups))
+            valid_ids = []
         for field in ("NOEL", "LOEL"):
+            if self.instance and field not in data and "groups" not in data:
+                continue  # unchanged; don't block unrelated updates to older data
             value = data.get(field, getattr(self.instance, field, -999))
             if value != -999 and value not in valid_ids:
                 raise serializers.ValidationError({field: f"Must be -999 or in {valid_ids}."})

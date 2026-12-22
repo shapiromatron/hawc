@@ -523,10 +523,11 @@ class TestIVEndpointViewSet:
         assert response.status_code == 400
         assert "LOEL" in response.data
 
-        # additional fields must be JSON
-        response = client.post(url, {**endpoint, "additional_fields": "{"}, format="json")
-        assert response.status_code == 400
-        assert "additional_fields" in response.data
+        # additional fields must be standard JSON, which has no NaN or infinity
+        for value in ("{", '{"x": NaN}', '{"x": 1e999}'):
+            response = client.post(url, {**endpoint, "additional_fields": value}, format="json")
+            assert response.status_code == 400
+            assert "additional_fields" in response.data
 
         # dose group values are validated
         response = client.post(url, {**endpoint, "groups": [{"dose": -1}]}, format="json")
@@ -647,6 +648,50 @@ class TestIVEndpointViewSet:
         check_details_of_last_log_entry(endpoint["id"], "Deleted")
         assert not models.IVEndpoint.objects.filter(id=endpoint["id"]).exists()
         assert not models.IVEndpointGroup.objects.filter(endpoint_id=endpoint["id"]).exists()
+
+    @pytest.mark.parametrize("value", ["Infinity", "-Infinity", "NaN"])
+    @pytest.mark.parametrize(
+        ("field", "record", "key"),
+        [
+            ("groups", {"dose": 0}, "dose"),
+            ("groups", {"dose": 0}, "response"),
+            ("groups", {"dose": 0}, "variance"),
+            ("benchmarks", {"benchmark": "IC50"}, "value"),
+        ],
+    )
+    def test_non_finite_numbers(self, iv_data, iv_roles, make_client, field, record, key, value):
+        # these cannot be rendered as JSON, so saving one would make the endpoint unreadable
+        client = make_client(iv_roles.team, api=True)
+        data = {field: [{**record, key: value}], "NOEL": -999, "LOEL": -999}
+        before = list(getattr(iv_data.endpoint, field).values())
+
+        response = client.post(
+            reverse("invitro:api:endpoint-list"), {**endpoint_data(iv_data), **data}, format="json"
+        )
+        assert response.status_code == 400
+        assert key in response.data[field][0]
+
+        url = reverse("invitro:api:endpoint-detail", args=(iv_data.endpoint.id,))
+        response = client.patch(url, data, format="json")
+        assert response.status_code == 400
+        assert key in response.data[field][0]
+        assert list(getattr(iv_data.endpoint, field).values()) == before
+        assert client.get(url).status_code == 200
+
+    def test_noel_uses_stored_positions(self, iv_data, iv_roles, make_client):
+        # older data may have gaps or duplicates; here the positions are 0, 1, 1 and 4
+        iv_data.endpoint.groups.filter(dose_group_id=2).update(dose_group_id=4)
+        baker.make("invitro.IVEndpointGroup", endpoint=iv_data.endpoint, dose_group_id=1, dose=20)
+        client = make_client(iv_roles.team, api=True)
+        url = reverse("invitro:api:endpoint-detail", args=(iv_data.endpoint.id,))
+        for value, status_code in ((2, 400), (3, 400), (4, 200)):
+            response = client.patch(url, {"NOEL": value}, format="json")
+            assert response.status_code == status_code
+
+        # an invalid value already stored does not block unrelated updates
+        models.IVEndpoint.objects.filter(id=iv_data.endpoint.id).update(NOEL=3)
+        response = client.patch(url, {"name": "Viability"}, format="json")
+        assert response.status_code == 200
 
     def test_duplicate_dose_group_ids(self, iv_data, iv_roles, make_client):
         # older data may hold two groups at the same position; replacing groups removes extras
