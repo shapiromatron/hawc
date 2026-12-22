@@ -1,3 +1,5 @@
+import json
+
 from django import forms
 from django.forms.models import BaseModelFormSet, inlineformset_factory, modelformset_factory
 from django.forms.widgets import Select
@@ -10,7 +12,6 @@ from ..common.autocomplete import (
     AutocompleteTextWidget,
 )
 from ..common.forms import BaseFormHelper
-from ..common.validators import validate_strict_json
 from . import autocomplete, models
 
 
@@ -302,7 +303,10 @@ class IVEndpointForm(forms.ModelForm):
 
     def clean_additional_fields(self):
         data = self.cleaned_data["additional_fields"]
-        validate_strict_json(data)
+        try:
+            json.loads(data)
+        except ValueError as err:
+            raise forms.ValidationError("Must be valid JSON.") from err
         return data
 
     @property

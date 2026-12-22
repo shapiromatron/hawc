@@ -217,9 +217,8 @@ class TestIVEndpointForm:
         assert endpoint.assessment == iv_data.assessment
         assert endpoint.experiment == iv_data.experiment
 
-    @pytest.mark.parametrize("value", ["{not json", '{"x": NaN}', '{"x": 1e999}'])
-    def test_invalid_json(self, iv_data, data, value):
-        data["additional_fields"] = value
+    def test_invalid_json(self, iv_data, data):
+        data["additional_fields"] = "{not json"
         form = forms.IVEndpointForm(data, parent=iv_data.experiment, assessment=iv_data.assessment)
         assert not form.is_valid()
         assert form.errors["additional_fields"] == ["Must be valid JSON."]

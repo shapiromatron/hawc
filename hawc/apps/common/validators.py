@@ -1,4 +1,3 @@
-import json
 import re
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -136,19 +135,6 @@ def validate_exact_ids(expected_ids: Sequence[int], ids: Sequence[int], name: st
     if extra:
         ids = ", ".join([str(v) for v in sorted(extra)])
         raise ValidationError(f"Extra ID(s) in {name}: {ids}")
-
-
-def validate_strict_json(value: str) -> None:
-    """
-    Check that text is valid JSON, without NaN or infinite numbers.
-
-    Python reads these by default (including `1e999` as infinity), but they cannot be written
-    back as standard JSON, so a response containing them would fail to render.
-    """
-    try:
-        json.dumps(json.loads(value), allow_nan=False)
-    except ValueError as err:
-        raise ValidationError("Must be valid JSON.") from err
 
 
 class NumericTextValidator(RegexValidator):

@@ -10,7 +10,6 @@ from ..assessment.api.serializers import AssessmentRootedSerializer
 from ..assessment.serializers import DSSToxSerializer, RelatedEffectTagSerializer
 from ..common.api import DynamicFieldsMixin
 from ..common.helper import SerializerHelper
-from ..common.validators import validate_strict_json
 from ..study.serializers import StudySerializer
 from . import models
 
@@ -294,7 +293,11 @@ class IVEndpointWriteSerializer(FixedParentMixin, serializers.ModelSerializer):
         return self._validate_complete("benchmarks", IVBenchmarkWriteSerializer, value)
 
     def validate_additional_fields(self, value):
-        validate_strict_json(value)
+        # json.loads also reads NaN and infinity, which cannot be rendered in a response
+        try:
+            json.dumps(json.loads(value), allow_nan=False)
+        except ValueError as err:
+            raise serializers.ValidationError("Must be valid JSON.") from err
         return value
 
     def validate(self, data):
