@@ -139,6 +139,16 @@ class TestCleanupFieldsBaseViewSet:
         assert resp.status_code == 400
         assert "value too long" in resp.json()["detail"]
 
+        # check invalid rich text returns a readable error
+        resp = client.patch(
+            url + f"?assessment_id={db_keys.assessment_working}&ids={study_id}",
+            json.dumps({"summary": '<a href="https://not-allowed.example.com">link</a>'}),
+            content_type="application/json",
+            **{"HTTP_X_CUSTOM_BULK_OPERATION": "true"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("summary: Invalid hyperlinks")
+
         # finally, check success
         study_id = db_keys.study_working
         assert Study.objects.get(id=study_id).short_citation != new_short_citation

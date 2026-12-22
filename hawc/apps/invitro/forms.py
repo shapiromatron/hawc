@@ -11,7 +11,7 @@ from ..common.autocomplete import (
     AutocompleteSelectWidget,
     AutocompleteTextWidget,
 )
-from ..common.forms import BaseFormHelper, QuillField
+from ..common.forms import BaseFormHelper
 from . import autocomplete, models
 
 
@@ -29,10 +29,6 @@ class IVChemicalForm(forms.ModelForm):
     class Meta:
         model = models.IVChemical
         exclude = ("study",)
-        field_classes = {
-            "purity_confirmed_notes": QuillField,
-            "dilution_storage_notes": QuillField,
-        }
         widgets = {
             "dtxsid": AutocompleteSelectWidget(DSSToxAutocomplete),
         }
@@ -176,7 +172,6 @@ class IVExperimentForm(forms.ModelForm):
     class Meta:
         model = models.IVExperiment
         exclude = ("study",)
-        field_classes = {"cell_notes": QuillField, "dosing_notes": QuillField}
 
     def __init__(self, *args, **kwargs):
         study = kwargs.pop("parent", None)
@@ -269,7 +264,6 @@ class IVEndpointForm(forms.ModelForm):
             "assessment",
             "experiment",
         )
-        field_classes = {"endpoint_notes": QuillField, "result_notes": QuillField}
         widgets = {
             "NOEL": OELWidget(),
             "LOEL": OELWidget(),

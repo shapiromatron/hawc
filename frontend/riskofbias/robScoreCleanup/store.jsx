@@ -214,7 +214,7 @@ class RobCleanupStore {
                 this.fetchScores();
             } else {
                 response.json().then(json => {
-                    this.setError(json);
+                    this.setError(json.detail || json);
                 });
             }
         });

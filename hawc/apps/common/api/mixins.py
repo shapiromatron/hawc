@@ -71,7 +71,8 @@ class ListUpdateModelMixin:
                     try:
                         value = field.run_validation(value)
                     except DrfValidationError as err:
-                        raise DrfValidationError({field_name: err.detail}) from None
+                        detail = f"{field_name}: {' '.join(err.detail)}"
+                        raise DrfValidationError({"detail": detail}) from None
                 if validator := getattr(serializer, f"validate_{field_name}", None):
                     try:
                         value = validator(value)
