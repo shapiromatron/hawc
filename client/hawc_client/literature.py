@@ -40,6 +40,9 @@ class LiteratureClient(BaseClient):
         """
         Imports a list of HERO IDs as literature references for the given assessment.
 
+        `description` is HTML; `title` is plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             assessment_id (int): Assessment ID
             title (str): Title of import
@@ -56,6 +59,9 @@ class LiteratureClient(BaseClient):
     ) -> dict:
         """
         Imports a list of PubMed IDs as literature references for the given assessment.
+
+        `description` is HTML; `title` is plain text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             assessment_id (int): Assessment ID

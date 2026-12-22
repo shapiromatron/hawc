@@ -33,6 +33,10 @@ class HawcClient(BaseClient):
         # To make requests...
         client.<namespace>.<method>()
 
+    Text fields are plain text unless a method's docstring says that a field is HTML.
+    Send plain text as written, without HTML escaping. In HTML fields, escape literal
+    text with `html.escape`, otherwise text such as "<median" is removed as a tag.
+
     Below are the available namespaces:
         animal, epi, epimeta, invitro, lit, riskofbias, summary
     """
