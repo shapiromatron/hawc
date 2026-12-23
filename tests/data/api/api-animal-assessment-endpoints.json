@@ -46,8 +46,8 @@
   {
     "animal group id": 3,
     "animal group name": "sd rats",
-    "bmd": 355.654,
-    "bmdl": 238.329,
+    "bmd": null,
+    "bmdl": null,
     "dose units id": 1,
     "dose units name": "mg/kg/d",
     "doses": "0, 1, 10, 100, 1000",

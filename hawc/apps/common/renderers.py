@@ -28,7 +28,7 @@ class DocxRenderer(BaseRenderer):
         # throw error if we don't have a ReportExport
         if not isinstance(data, ReportExport):
             success = status.is_success(status_code)
-            if (method == "OPTIONS" or not success) and isinstance(data, dict):
+            if (method == "OPTIONS" or not success) and isinstance(data, dict | list):
                 return json.dumps(data)
             raise ValueError(f"Expecting `ReportExport`; got {type(data)}")
 
