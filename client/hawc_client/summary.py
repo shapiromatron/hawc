@@ -11,6 +11,9 @@ class SummaryClient(BaseClient):
     def create_visual(self, data: dict) -> dict:
         """Create a new visual
 
+        `caption` is HTML; `title` and `slug` are plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             data (dict): Required metadata for object creation.
                 - title (str): Visual title
@@ -31,6 +34,9 @@ class SummaryClient(BaseClient):
 
     def update_visual(self, visual_id: int, data: dict) -> dict:
         """Create a new visual
+
+        `caption` is HTML; `title` and `slug` are plain text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             id (int): Visual identifier

@@ -51,6 +51,12 @@ class IVAssessmentViewSet(BaseAssessmentViewSet):
         return Response(exporter.build_export())
 
 
+def check_study_editable(study, user):
+    """Raise if the user cannot edit the study, for instance because it is locked."""
+    if not study.user_can_edit_study(study.assessment, user):
+        raise PermissionDenied()
+
+
 class StudyEditPermissionsCheckMixin(EditPermissionsCheckMixin):
     """
     Also deny writes to locked studies, as the in vitro web views do.
@@ -59,19 +65,14 @@ class StudyEditPermissionsCheckMixin(EditPermissionsCheckMixin):
     otherwise edit a study that a project manager has locked.
     """
 
-    def check_study_editable(self, obj):
-        study = obj.get_study()
-        if not study.user_can_edit_study(study.assessment, self.request.user):
-            raise PermissionDenied()
-
     def get_object_checks(self, serializer):
         objects = super().get_object_checks(serializer)
         for obj in objects:
-            self.check_study_editable(obj)
+            check_study_editable(obj.get_study(), self.request.user)
         return objects
 
     def perform_destroy(self, instance):
-        self.check_study_editable(instance)
+        check_study_editable(instance.get_study(), self.request.user)
         super().perform_destroy(instance)
 
 

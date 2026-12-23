@@ -4,6 +4,7 @@ from rest_framework import serializers
 from ..assessment.models import DSSTox
 from ..assessment.serializers import DSSToxSerializer
 from ..common.api import DynamicFieldsMixin
+from ..common.api.fields import RichTextMixin
 from ..common.serializers import FlexibleChoiceArrayField, FlexibleChoiceField, IdLookupMixin
 from ..epi.serializers import StudyPopulationCountrySerializer
 from ..study.models import Study
@@ -129,7 +130,9 @@ class DataExtractionSerializer(mixins.SameDesignSerializerMixin, serializers.Mod
         exclude = ["created", "last_updated"]
 
 
-class DesignSerializer(IdLookupMixin, serializers.ModelSerializer):
+class DesignSerializer(RichTextMixin, IdLookupMixin, serializers.ModelSerializer):
+    rich_text_fields = ("criteria", "susceptibility", "comments")
+
     study_id = serializers.PrimaryKeyRelatedField(
         write_only=True,
         source="study",

@@ -16,6 +16,7 @@ from rest_framework import exceptions, serializers
 from rest_framework.exceptions import ParseError
 
 from ..assessment.api.serializers import AssessmentRootedSerializer
+from ..common.api.fields import RichTextMixin
 from ..common.forms import ASSESSMENT_UNIQUE_MESSAGE
 from ..common.serializers import PydanticDrfSerializer, validate_jsonschema
 from . import constants, forms, models, tasks
@@ -23,7 +24,9 @@ from . import constants, forms, models, tasks
 logger = logging.getLogger(__name__)
 
 
-class SearchSerializer(serializers.ModelSerializer):
+class SearchSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("description",)
+
     class Meta:
         model = models.Search
         fields = (
