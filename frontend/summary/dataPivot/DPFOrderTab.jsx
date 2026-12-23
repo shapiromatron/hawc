@@ -204,7 +204,7 @@ let buildFilterTable = function (tab, dp, handleTableChange) {
         // build rows
         data.forEach(function (v) {
             let obj = get_matched_override_or_default(v._dp_pk),
-                descs = descriptions.map(v2 => v[v2.field_name]).join("<br>"),
+                descs = descriptions.map(v2 => $("<div>").text(v[v2.field_name] ?? "")),
                 include = $('<input name="ov_include" type="checkbox">').prop(
                     "checked",
                     obj.include
@@ -218,7 +218,7 @@ let buildFilterTable = function (tab, dp, handleTableChange) {
 
             let tr = $("<tr>")
                 .data({pk: v._dp_pk, obj})
-                .append($("<td>").html(descs))
+                .append($("<td>").append(descs))
                 .append($("<td>").append(include))
                 .append($("<td>").append(index))
                 .append($('<td class="ov_text">').append(text_style))
