@@ -1,6 +1,9 @@
 import pytest
 from django.core import mail
 from django.test.client import RequestFactory
+from model_bakery import baker
+from reversion import create_revision
+from reversion.models import Version
 
 from hawc.apps.myuser.models import HAWCUser
 
@@ -42,3 +45,23 @@ class TestMyUser:
 
         assert len(mail.outbox) == 1
         assert mail.outbox[0].subject == "HAWC - email verification"
+
+    def test_version_history(self):
+        user = baker.make(HAWCUser)
+        Version.objects.get_for_object(user).delete()
+
+        with create_revision():
+            user.first_name = "new"
+            user.save()
+
+        # unchanged tracked fields do not add a version
+        with create_revision():
+            user.set_password("new-password-1!")
+            user.save()
+
+        version = Version.objects.get_for_object(user).get()
+        assert version.field_dict["first_name"] == "new"
+        assert "password" not in version.field_dict
+
+        user.refresh_from_db()
+        assert user.check_password("new-password-1!")
