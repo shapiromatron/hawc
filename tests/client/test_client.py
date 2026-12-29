@@ -17,10 +17,11 @@ from hawc.apps.study import constants as studyconstants
 from hawc.apps.study.models import Study
 from hawc.apps.summary.models import Visual
 from hawc_client import BaseClient, HawcClient, HawcClientException
+from hawc_client.interactive import InteractiveHawcClient
 
 
 @pytest.mark.django_db
-@pytest.mark.usefixtures("set_db_keys")
+@pytest.mark.usefixtures("set_db_keys", "reset_database_after_live_server")
 class TestClient(LiveServerTestCase, TestCase):
     """
     We use a single class that inherits from both LiveServerTestCase and TestCase
@@ -70,6 +71,14 @@ class TestClient(LiveServerTestCase, TestCase):
             resp = client.session.get(url)
             assert resp.status_code == 200
 
+    def test_interactive(self):
+        client = HawcClient(self.live_server_url)
+        interactive = client.interactive(headless=False, timeout=5)
+        assert isinstance(interactive, InteractiveHawcClient)
+        assert interactive.client is client
+        assert interactive.headless is False
+        assert interactive.timeout == 5000  # milliseconds
+
     ####################
     # BaseClient tests #
     ####################
@@ -90,6 +99,17 @@ class TestClient(LiveServerTestCase, TestCase):
         client = HawcClient(self.live_server_url)
         response = client.animal.data(self.db_keys.assessment_client)
         assert isinstance(response, pd.DataFrame)
+
+    def test_animal_data_unpublished(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("pm@hawcproject.org", "pw")
+        study_id = self.db_keys.study_working
+
+        # the study is unpublished, so it's only returned if requested
+        df = client.animal.data(self.db_keys.assessment_working)
+        assert df.empty
+        df = client.animal.data(self.db_keys.assessment_working, include_unpublished=True)
+        assert study_id in df["study-id"].values
 
     def test_animal_metadata(self):
         client = HawcClient(self.live_server_url)
@@ -339,6 +359,43 @@ class TestClient(LiveServerTestCase, TestCase):
         response = client.assessment.all_values()
         assert isinstance(response, list)
         assert len(response) == 3
+
+    def test_assessment_crud(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("admin@hawcproject.org", "pw")
+
+        # create
+        data = {
+            "name": "client crud",
+            "year": 2013,
+            "version": "1",
+            "assessment_objective": "<p>Test.</p>",
+            "authors": "<p>Test.</p>",
+            "noel_name": 0,
+            "rob_name": 0,
+            "editable": True,
+            "creator": 1,
+            "project_manager": [2],
+            "team_members": [1, 2],
+            "reviewers": [1],
+            "epi_version": 1,
+            "dtxsids_ids": ["DTXSID7020970"],
+        }
+        assessment = client.assessment.create(data)
+        assert assessment["id"] > 0
+        assert assessment["name"] == "client crud"
+
+        # update
+        updated = client.assessment.update(assessment["id"], {"name": "client crud 2"})
+        assert updated["id"] == assessment["id"]
+        assert updated["name"] == "client crud 2"
+
+        # delete
+        response = client.assessment.delete(assessment["id"])
+        assert response.status_code == 204
+        with pytest.raises(HawcClientException) as err:
+            client.assessment.delete(assessment["id"])
+        assert err.value.status_code == 404
 
     def test_effect_tag(self):
         client = HawcClient(self.live_server_url)
@@ -1373,6 +1430,53 @@ class TestClient(LiveServerTestCase, TestCase):
         assert len(response) > 0
         assert all(review["final"] is True for review in response)
 
+    def test_riskofbias_reviews_study_filter(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("team@hawcproject.org", "pw")
+        assessment_id = self.db_keys.assessment_final
+        study_id = self.db_keys.study_final_bioassay
+        for method in (client.riskofbias.reviews, client.riskofbias.final_reviews):
+            filtered = method(assessment_id, study_id=study_id)
+            assert len(filtered) > 0
+            assert {review["study"] for review in filtered} == {study_id}
+            # a study from a different assessment
+            assert method(assessment_id, study_id=self.db_keys.study_working) == []
+
+    def test_riskofbias_bulk_rob_copy(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("pm@hawcproject.org", "pw")
+        dst_study_id = 5
+        kwargs = dict(
+            src_assessment_id=self.db_keys.assessment_working,
+            dst_assessment_id=self.db_keys.assessment_final,
+            src_dst_study_ids=[(self.db_keys.study_working, dst_study_id)],
+            src_dst_metric_ids=[(1, 14), (2, 15)],
+            copy_mode=2,  # final to initial; existing reviews in destination aren't modified
+        )
+
+        # an author is required when overwriting authors
+        with pytest.raises(HawcClientException) as err:
+            client.riskofbias.bulk_rob_copy(**kwargs, author_mode=2)
+        assert err.value.status_code == 400
+        assert "dst_author_id" in err.value.message
+
+        response = client.riskofbias.bulk_rob_copy(
+            **kwargs, author_mode=2, dst_author_id=self.db_keys.pm_user_id
+        )
+        created_ids = set(response["mapping"]["riskofbias"].values())
+        assert len(created_ids) > 0
+        reviews = client.riskofbias.reviews(self.db_keys.assessment_final, study_id=dst_study_id)
+        created = [review for review in reviews if review["id"] in created_ids]
+        assert len(created) == len(created_ids)
+        assert {review["author"]["id"] for review in created} == {self.db_keys.pm_user_id}
+
+        # test cleanup; the live server commits, so remove through the api. The destination
+        # assessment isn't editable, so an admin is required
+        admin = HawcClient(self.live_server_url)
+        admin.authenticate("admin@hawcproject.org", "pw")
+        for id in created_ids:
+            admin.session.delete(f"{self.live_server_url}/rob/api/review/{id}/")
+
     #######################
     # SummaryClient tests #
     #######################
@@ -1472,3 +1576,21 @@ class TestClient(LiveServerTestCase, TestCase):
             db_type="HERO", db_id=2199697, assessment_id=self.db_keys.assessment_client
         )
         assert isinstance(response, dict)
+
+    #####################
+    # VocabClient tests #
+    #####################
+
+    def test_vocab(self):
+        client = HawcClient(self.live_server_url)
+        client.authenticate("admin@hawcproject.org", "pw")
+
+        (term,) = client.vocab.bulk_create([{"uid": 9100, "type": 1, "name": "client term"}])
+        assert term["name"] == "client term"
+        assert [term["id"], 9100] in client.vocab.uids()
+
+        (updated,) = client.vocab.bulk_update([{"id": term["id"], "uid": 9101}])
+        assert updated["id"] == term["id"]
+        uids = client.vocab.uids()
+        assert [term["id"], 9101] in uids
+        assert [term["id"], 9100] not in uids
