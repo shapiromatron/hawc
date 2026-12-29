@@ -54,7 +54,6 @@ def diagnostic_email(modeladmin, request, queryset):
         "Test message",
         settings.DEFAULT_FROM_EMAIL,
         [to_email],
-        fail_silently=False,
     )
     message = f"Attempted to send email to {to_email}"
     modeladmin.message_user(request, message)
