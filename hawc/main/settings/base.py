@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from datetime import datetime
+from email.utils import formataddr
 from pathlib import Path
 from subprocess import CalledProcessError
 
@@ -28,11 +29,14 @@ TIME_ZONE = os.getenv("TIME_ZONE", "America/New_York")  # use canonical timezone
 USE_I18N = False
 USE_TZ = True
 
-ADMINS: list[tuple[str, str]] = []
+ADMINS: list[str] = []
 _admin_names = os.getenv("DJANGO_ADMIN_NAMES", "")
 _admin_emails = os.getenv("DJANGO_ADMIN_EMAILS", "")
 if len(_admin_names) > 0 and len(_admin_emails) > 0:
-    ADMINS = list(zip(_admin_names.split("|"), _admin_emails.split("|"), strict=True))
+    ADMINS = [
+        formataddr(admin)
+        for admin in zip(_admin_names.split("|"), _admin_emails.split("|"), strict=True)
+    ]
 MANAGERS = ADMINS
 
 # add randomness to admin url

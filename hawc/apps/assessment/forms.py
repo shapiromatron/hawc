@@ -540,7 +540,7 @@ class ContactForm(forms.Form):
         Previous page: {self.cleaned_data["previous_page"]}
         """
         )
-        mail_admins(subject, body, fail_silently=False)
+        mail_admins(subject, body)
 
     @property
     def helper(self):
