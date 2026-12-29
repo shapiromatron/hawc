@@ -188,7 +188,7 @@ class RobFormStore extends StudyRobStore {
                     response.json().then(data => {
                         if (data.scores) {
                             this.editableScores.forEach(
-                                (score, index) => (score.errors = data.scores[index])
+                                (score, index) => (score.errors = data.scores[index] || {})
                             );
                             this.error =
                                 "Changes could not be saved. Review the form above for error messages.";

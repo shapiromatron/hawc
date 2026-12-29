@@ -683,7 +683,7 @@ class TestEndpointCreateApi:
         response = client.post(url, data, format="json")
         assert response.status_code == 400
         assert response.json() == {
-            "groups": [{}, {}, {"incidence": ["Incidence must be less-than or equal-to N"]}]
+            "groups": {"2": {"incidence": ["Incidence must be less-than or equal-to N"]}}
         }
 
 

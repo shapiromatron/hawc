@@ -259,13 +259,13 @@ class TestTermViewSet:
         ("data", "expected"),
         [
             ({}, {"non_field_errors": ['Expected a list of items but got type "dict".']}),
-            ([{"name": "name"}], [{"id": ["This field is required."]}]),
+            ([{"name": "name"}], {"0": {"id": ["This field is required."]}}),
             ([{"id": 9999, "name": "name"}], {"non_field_errors": ["Invalid 'id's: 9999."]}),
             (
                 ["not-a-dict"],
-                [{"non_field_errors": ["Invalid data. Expected a dictionary, but got str."]}],
+                {"0": {"non_field_errors": ["Invalid data. Expected a dictionary, but got str."]}},
             ),
-            ([{"id": "str"}], [{"id": ["A valid integer is required."]}]),
+            ([{"id": "str"}], {"0": {"id": ["A valid integer is required."]}}),
         ],
     )
     def test_bulk_update_invalid(self, ehv, users, make_client, data, expected):

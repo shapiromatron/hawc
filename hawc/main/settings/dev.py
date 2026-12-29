@@ -33,7 +33,7 @@ DJANGO_VITE["default"].update(
 )
 
 # use console for email
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 
 # execute celery-tasks locally instead of sending to queue
 CELERY_TASK_ALWAYS_EAGER = True
