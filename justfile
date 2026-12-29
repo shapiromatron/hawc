@@ -17,7 +17,7 @@ sync:
 [group('global')]
 build:
     bun run --cwd ./frontend build
-    uv run python manage.py set_git_commit
+    uv run python manage.py set_git_commit --skip-checks
     uv build --wheel --clear
     uv export --quiet --no-dev --frozen --no-annotate --no-header --no-emit-local --output-file=dist/requirements.txt
 
