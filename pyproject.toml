@@ -20,7 +20,7 @@ requires-python = "~=3.14.0"
 # see https://peps.python.org/pep-0440/#version-specifiers
 dependencies = [
   # web application
-  "Django~=5.2",
+  "Django~=6.1",
   "django-anymail~=15.2",
   "django-crispy-forms~=2.7",
   "crispy-bootstrap4~=2026.2",
