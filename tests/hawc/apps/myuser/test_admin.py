@@ -3,11 +3,14 @@ from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import RequestFactory
 from django.urls import reverse
+from model_bakery import baker
+from reversion import create_revision
+from reversion.models import Version
 
 from hawc.apps.myuser import admin as myuser_admin
 from hawc.apps.myuser import models
 
-from ..test_utils import get_user
+from ..test_utils import check_200, get_client, get_user
 
 
 @pytest.fixture
@@ -73,3 +76,31 @@ class TestSetPassword:
 
         messages = [m.message for m in rf._messages]
         assert "Please select only-one user" in messages
+
+
+@pytest.mark.django_db
+class TestHAWCUserAdmin:
+    def test_revision_view(self):
+
+        user = baker.make(models.HAWCUser)
+        Version.objects.get_for_object(user).delete()
+
+        with create_revision():
+            user.first_name = "new"
+            user.save()
+
+        version = Version.objects.get_for_object(user).get()
+        assert version.field_dict["first_name"] == "new"
+        assert "password" not in version.field_dict
+
+        # show history but don't allow post
+        client = get_client("admin")
+        check_200(client, reverse("admin:myuser_hawcuser_history", args=(user.id,)))
+        url = reverse("admin:myuser_hawcuser_revision", args=(user.id, version.id))
+        check_200(client, url)
+        assert client.post(url, {}).status_code == 403
+
+        # show recovery view but don't allow post
+        url = reverse("admin:myuser_hawcuser_recover", args=(version.id,))
+        check_200(client, url)
+        assert client.post(url, {}).status_code == 403

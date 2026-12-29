@@ -40,6 +40,11 @@ format-all: format format-js format-html
 [group('global')]
 lint-all: lint lint-js lint-html
 
+# Run manage.py commands
+[group('python')]
+manage *extra:
+    uv run manage.py "$@"
+
 # Run python developer environment
 [group('python')]
 dev *extra:

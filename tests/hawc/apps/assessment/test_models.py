@@ -1,9 +1,11 @@
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.test.client import RequestFactory
 
 from hawc.apps.assessment import constants, models
+from hawc.apps.myuser.models import HAWCUser
 
 
 class TestContent:
@@ -80,3 +82,28 @@ class TestLabel:
         assert status is False
         status, _ = a1.can_change_published()
         assert status is True
+
+
+@pytest.mark.django_db
+class TestLog:
+    def test_user_can_view(self):
+        assessment = models.Assessment.objects.get(id=1)
+        user_ct = ContentType.objects.get_for_model(HAWCUser)
+        superuser = HAWCUser.objects.get(email="admin@hawcproject.org")
+        team = HAWCUser.objects.get(email="team@hawcproject.org")
+        staff = HAWCUser(is_staff=True)
+
+        # user logs; superuser only
+        log = models.Log(content_type=user_ct)
+        assert log.user_can_view(superuser) is True
+        assert log.user_can_view(staff) is False
+
+        # assessment logs; team member or higher
+        log = models.Log(assessment=assessment)
+        assert log.user_can_view(team) is True
+        assert log.user_can_view(AnonymousUser()) is False
+
+        # no assessment; staff only
+        log = models.Log()
+        assert log.user_can_view(staff) is True
+        assert log.user_can_view(team) is False
