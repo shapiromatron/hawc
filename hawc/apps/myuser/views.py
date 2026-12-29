@@ -23,6 +23,7 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_de
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.generic import CreateView, DetailView, FormView, RedirectView, TemplateView, View
 from django.views.generic.edit import UpdateView
+from reversion import create_revision, set_user
 
 from ...constants import AuthProvider
 from ..common.crumbs import Breadcrumb
@@ -33,6 +34,14 @@ from . import forms, models
 
 def get_profile_breadcrumb() -> Breadcrumb:
     return Breadcrumb(name="User profile", url=reverse("user:settings"))
+
+
+def get_or_create_profile(user: models.HAWCUser) -> models.UserProfile:
+    # create a revision explicitly; the revision middleware skips GET requests
+    with create_revision():
+        set_user(user)
+        profile, _created = models.UserProfile.objects.get_or_create(user=user)
+    return profile
 
 
 def check_disabled_login(request: HttpRequest) -> HttpResponseRedirect | None:
@@ -113,8 +122,7 @@ class ProfileDetail(LoginRequiredMixin, DetailView):
     model = models.UserProfile
 
     def get_object(self, **kwargs):
-        obj, _created = models.UserProfile.objects.get_or_create(user=self.request.user)
-        return obj
+        return get_or_create_profile(self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -129,8 +137,7 @@ class ProfileUpdate(LoginRequiredMixin, MessageMixin, UpdateView):
     success_message = "Profile settings changed."
 
     def get_object(self, **kwargs):
-        obj, _created = models.UserProfile.objects.get_or_create(user=self.request.user)
-        return obj
+        return get_or_create_profile(self.request.user)
 
     def get_success_url(self):
         return reverse_lazy("user:settings")
@@ -285,7 +292,10 @@ class ExternalAuth(RedirectURLMixin, View):
                 if settings.AUTH_PROVIDERS == {AuthProvider.external}:
                     user.set_unusable_password()
                 user.email = email  # set email case
-                user.save()
+                # create a revision explicitly; the revision middleware skips GET requests
+                with create_revision():
+                    set_user(user)
+                    user.save()
             # Ensure external id in db matches that returned from service
             elif user.external_id != external_id:
                 self.mail_bad_auth(email, external_id)
@@ -296,9 +306,11 @@ class ExternalAuth(RedirectURLMixin, View):
                 self.mail_bad_auth(email, external_id)
                 return HttpResponseRedirect(reverse("401"))
             # Create user
-            user = models.HAWCUser.objects.create_user(
-                email=email, external_id=external_id, **metadata
-            )
+            with create_revision():
+                user = models.HAWCUser.objects.create_user(
+                    email=email, external_id=external_id, **metadata
+                )
+                set_user(user)
         login(request, user)
         return HttpResponseRedirect(self.get_redirect_url())
 
