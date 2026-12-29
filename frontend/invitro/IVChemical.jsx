@@ -54,8 +54,12 @@ class IVChemical {
                 "Purity confirmed?",
                 HAWCUtils.booleanCheckbox(this.data.purity_confirmed)
             )
-            .add_tbody_tr("Purity notes", this.data.purity_confirmed_notes)
-            .add_tbody_tr("Dilution/storage/precipitation notes", this.data.dilution_storage_notes)
+            .add_tbody_tr("Purity notes", this.data.purity_confirmed_notes, {text: true, pre: true})
+            .add_tbody_tr(
+                "Dilution/storage/precipitation notes",
+                this.data.dilution_storage_notes,
+                {text: true, pre: true}
+            )
             .get_tbl();
     }
 

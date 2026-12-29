@@ -58,6 +58,10 @@ Client tutorials for common operations are below:
 
 ### Changelog
 
+#### [2026.2](https://pypi.org/project/hawc-client/2026.2/) (TBD)
+
+* Added in vitro {get, create, update, delete} methods for chemicals, cell types, experiments and endpoints
+
 #### [2026.1](https://pypi.org/project/hawc-client/2026.1/) (April 2026)
 
 * Fix version lookup for package to use standard library from `pyproject.toml`.

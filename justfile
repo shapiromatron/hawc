@@ -17,7 +17,7 @@ sync:
 [group('global')]
 build:
     bun run --cwd ./frontend build
-    uv run python manage.py set_git_commit
+    uv run python manage.py set_git_commit --skip-checks
     uv build --wheel --clear
     uv export --quiet --no-dev --frozen --no-annotate --no-header --no-emit-local --output-file=dist/requirements.txt
 
@@ -39,6 +39,11 @@ format-all: format format-js format-html
 # Check formatting issues (python, js, html)
 [group('global')]
 lint-all: lint lint-js lint-html
+
+# Run manage.py commands
+[group('python')]
+manage *extra:
+    uv run manage.py "$@"
 
 # Run python developer environment
 [group('python')]

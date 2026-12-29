@@ -70,6 +70,10 @@ class AssessmentClient(BaseClient):
         """
         Create an assessment.
 
+        `assessment_objective`, `authors`, `conflicts_of_interest`, and `funding_source` are
+        HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             data (dict): required metadata for creation
 
@@ -82,6 +86,10 @@ class AssessmentClient(BaseClient):
     def update(self, assessment_id: int, data: dict) -> dict:
         """
         Update an existing assessment
+
+        `assessment_objective`, `authors`, `conflicts_of_interest`, and `funding_source` are
+        HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             assessment_id (int): assessment ID

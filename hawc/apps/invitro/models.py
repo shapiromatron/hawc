@@ -316,6 +316,9 @@ class IVEndpoint(BaseEndpoint):
     def get_delete_url(self):
         return reverse("invitro:endpoint_delete", args=(self.id,))
 
+    def get_study(self):
+        return self.experiment.get_study()
+
     @classmethod
     def delete_caches(cls, ids):
         SerializerHelper.delete_caches(cls, ids)

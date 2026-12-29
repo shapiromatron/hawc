@@ -80,7 +80,7 @@ class TextCleanupStore {
                 if (response.ok) {
                     this.bulkUpdateError = null;
                     groupStore.reset();
-                    this.updateObjects(ids, payload);
+                    this.fetchObjects();
                 } else {
                     response.json().then(d => {
                         this.bulkUpdateError = d.detail;
@@ -89,19 +89,6 @@ class TextCleanupStore {
             })
             .catch(ex => console.error("Patch failed", ex));
     }
-    @action.bound updateObjects(ids, payload) {
-        const setIds = new Set(ids);
-        this.objects
-            .filter(obj => setIds.has(obj.id))
-            .forEach(obj => {
-                _.each(payload, (value, key) => {
-                    if (obj[key] !== undefined) {
-                        obj[key] = value;
-                    }
-                });
-            });
-    }
-
     @computed get groupedObjects() {
         // group objects by the field to be edited.
         const field = this.selectedField,

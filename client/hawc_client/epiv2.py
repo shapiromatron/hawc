@@ -85,6 +85,10 @@ class EpiV2Client(BaseClient):
         """
         Create a new design
 
+        `criteria`, `susceptibility`, and `comments` are HTML; all other text fields are plain
+        text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             data (dict): fields to create on the design. Keys:
                 study_id (int): id of the associated study
@@ -114,6 +118,10 @@ class EpiV2Client(BaseClient):
     def update_design(self, design_id: int, data: dict) -> dict:
         """
         Update an existing design
+
+        `criteria`, `susceptibility`, and `comments` are HTML; all other text fields are plain
+        text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             design_id (int): design ID

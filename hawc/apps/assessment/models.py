@@ -1209,6 +1209,8 @@ class Log(models.Model):
             return self.get_generic_object_name()
 
     def user_can_view(self, user) -> bool:
+        if self.content_type and self.content_type.app_label == "myuser":
+            return user.is_superuser
         return (
             self.assessment.user_is_team_member_or_higher(user)
             if self.assessment

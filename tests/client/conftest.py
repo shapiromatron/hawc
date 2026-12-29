@@ -4,7 +4,7 @@ from django.core.management import call_command
 
 
 # TODO - remove after we've removed the db.yaml fixture
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="module")
 def reset_database_after_live_server(django_db_blocker):
     """The live server commits on its own connection; restore the fixture database afterwards.
 

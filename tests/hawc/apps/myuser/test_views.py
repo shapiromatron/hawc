@@ -7,6 +7,7 @@ from django.test import RequestFactory, TestCase
 from django.test.client import Client
 from django.urls import reverse
 from pytest_django.asserts import assertTemplateUsed
+from reversion.models import Version
 
 from hawc.apps.myuser import models
 from hawc.apps.myuser.forms import _accept_license_error
@@ -215,6 +216,10 @@ class ExternalAuthTests(TestCase):
         assert user.is_authenticated
         # External id is also set on the user
         assert user.external_id == external_id
+        # and the change is in the version history
+        version = Version.objects.get_for_object(user).first()
+        assert version.field_dict["external_id"] == external_id
+        assert version.revision.user == user
 
     def test_create_user(self):
         email = "new_user@hawcproject.org"
@@ -225,6 +230,9 @@ class ExternalAuthTests(TestCase):
         user = models.HAWCUser.objects.get(email=email)
         assert user.is_authenticated and user.external_id == external_id
         assert user.first_name == "John" and user.last_name == "Doe"
+        version = Version.objects.get_for_object(user).get()
+        assert version.field_dict["email"] == email
+        assert version.revision.user == user
 
     def test_invalid_auth(self):
         # Fails if headers are invalid / missing
@@ -300,3 +308,19 @@ def test_get_200():
     ]
     for url in urls:
         check_200(client, url)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("url_name", ["user:settings", "user:profile_update"])
+def test_profile_created_with_version(url_name):
+    user = models.HAWCUser.objects.get(email="team@hawcproject.org")
+    models.UserProfile.objects.filter(user=user).delete()
+    client = get_client("team")
+
+    check_200(client, reverse(url_name))
+    profile = models.UserProfile.objects.get(user=user)
+    assert Version.objects.get_for_object(profile).get().revision.user == user
+
+    # viewing an existing profile does not add a version
+    check_200(client, reverse(url_name))
+    assert Version.objects.get_for_object(profile).count() == 1

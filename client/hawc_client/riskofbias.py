@@ -46,6 +46,9 @@ class RiskOfBiasClient(BaseClient):
         Create a Risk of Bias review for a study. The review must be complete and contain answers for
         all required metrics.
 
+        Score `notes` are HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             study_id (int): id of study.
             author_id (int): id of author of the Risk of Bias data.

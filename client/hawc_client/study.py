@@ -12,6 +12,9 @@ class StudyClient(BaseClient):
         """
         Creates a study using a given reference ID.
 
+        `summary` is HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             reference_id (int): Reference ID to create study from.
             data (dict, optional): Dict containing any additional field/value pairings for the study.
@@ -63,6 +66,9 @@ class StudyClient(BaseClient):
         """
         Creates a study using the given identifier.
         The identifier and reference are also created as needed.
+
+        `summary` is HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             db_type (str): Database type (HERO, PUBMED, DOI)

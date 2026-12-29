@@ -112,8 +112,8 @@ class IVEndpoint {
             .add_tbody_tr("Statistical test notes", this.data.statistical_test_notes)
             .add_tbody_tr("Trend test", this.data.trend_test)
             .add_tbody_tr("Trend test notes", this.data.trend_test_notes)
-            .add_tbody_tr("Endpoint notes", this.data.endpoint_notes)
-            .add_tbody_tr("Result notes", this.data.result_notes)
+            .add_tbody_tr("Endpoint notes", this.data.endpoint_notes, {text: true, pre: true})
+            .add_tbody_tr("Result notes", this.data.result_notes, {text: true, pre: true})
             .add_tbody_tr_list("Effects", _.map(this.data.effects, "name"))
             .add_tbody_tr_list("Benchmarks", this.data.benchmarks.map(getBenchmarkText));
 

@@ -24,28 +24,34 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 email_backend = os.environ["DJANGO_EMAIL_BACKEND"]
 EMAIL_MESSAGEID_FQDN = None
 if email_backend == "SMTP":
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = os.environ.get("DJANGO_EMAIL_HOST", None)
-    EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_USER", None)
-    EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_PASSWORD", None)
-    EMAIL_PORT = int(os.environ.get("DJANGO_EMAIL_PORT", 25))
-    EMAIL_USE_SSL = bool(os.environ.get("DJANGO_EMAIL_USE_SSL") == "True")
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": os.environ.get("DJANGO_EMAIL_HOST", None),
+                "username": os.environ.get("DJANGO_EMAIL_USER", None),
+                "password": os.environ.get("DJANGO_EMAIL_PASSWORD", None),
+                "port": int(os.environ.get("DJANGO_EMAIL_PORT", 25)),
+                "use_ssl": bool(os.environ.get("DJANGO_EMAIL_USE_SSL") == "True"),
+            },
+        }
+    }
     EMAIL_MESSAGEID_FQDN = os.environ.get("DJANGO_EMAIL_MESSAGEID_FQDN")
 elif email_backend == "MAILGUN":
     INSTALLED_APPS += ("anymail",)
-    EMAIL_BACKEND = "anymail.backends.mailgun.EmailBackend"
+    MAILERS = {"default": {"BACKEND": "anymail.backends.mailgun.EmailBackend"}}
     ANYMAIL = dict(
         MAILGUN_API_KEY=os.environ["MAILGUN_ACCESS_KEY"],
         MAILGUN_SENDER_DOMAIN=os.environ["MAILGUN_SERVER_NAME"],
     )
 elif email_backend == "SENDGRID":
     INSTALLED_APPS += ("anymail",)
-    EMAIL_BACKEND = "anymail.backends.sendgrid.EmailBackend"
+    MAILERS = {"default": {"BACKEND": "anymail.backends.sendgrid.EmailBackend"}}
     ANYMAIL = dict(
         SENDGRID_API_KEY=os.environ["SENDGRID_API_KEY"],
     )
 elif email_backend == "CONSOLE":
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 else:
     raise ValueError(f"Unknown email backend: {email_backend}")
 

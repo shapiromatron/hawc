@@ -21,7 +21,7 @@ class DescriptiveTable {
             if (opts.calculated) {
                 value = `[${value}]`; // [] = estimated
             }
-            var td = $("<td>").html(value);
+            var td = opts.text ? $("<td>").text(value) : $("<td>").html(value);
             if (opts.annotate) {
                 td.append("<br>", $('<span class="text-muted">').text(opts.annotate));
             }

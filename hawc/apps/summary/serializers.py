@@ -1,12 +1,15 @@
 from rest_framework import serializers
 
 from ..assessment.models import LabeledItem
+from ..common.api.fields import RichTextMixin
 from ..common.helper import SerializerHelper
 from ..riskofbias.serializers import AssessmentRiskOfBiasSerializer
 from . import constants, models
 
 
-class CollectionVisualSerializer(serializers.ModelSerializer):
+class CollectionVisualSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("caption",)
+
     url = serializers.CharField(source="get_absolute_url")
     visual_type = serializers.CharField(source="get_visual_type_display")
     data_url = serializers.CharField(source="get_data_url")
@@ -16,7 +19,9 @@ class CollectionVisualSerializer(serializers.ModelSerializer):
         exclude = ("endpoints",)
 
 
-class VisualSerializer(serializers.ModelSerializer):
+class VisualSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("caption",)
+
     def to_representation(self, instance):
         ret = super().to_representation(instance)
 
@@ -64,7 +69,9 @@ class VisualSerializer(serializers.ModelSerializer):
         exclude = ("endpoints",)
 
 
-class SummaryTableSerializer(serializers.ModelSerializer):
+class SummaryTableSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("caption",)
+
     class Meta:
         model = models.SummaryTable
         fields = "__all__"

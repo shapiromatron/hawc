@@ -3,8 +3,7 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, Validat
 from django.db import transaction
 from rest_framework import serializers
 
-from ..common import validators
-from ..common.clean import sanitize_html
+from ..common.api.fields import RichTextMixin
 from ..common.helper import SerializerHelper, tryParseInt
 from ..myuser.models import HAWCUser
 from ..myuser.serializers import HAWCUserSerializer
@@ -96,18 +95,18 @@ class RiskOfBiasScoreOverrideObjectSerializer(serializers.ModelSerializer):
         fields = ("id", "score_id", "content_type_name", "object_id", "object_name", "object_url")
 
 
-class RiskOfBiasScoreCleanupSerializer(serializers.ModelSerializer):
+class RiskOfBiasScoreCleanupSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("notes",)
+
     class Meta:
         model = models.RiskOfBiasScore
         fields = ("id", "score", "notes")
         read_only_fields = ("id",)
 
-    def validate_notes(self, value):
-        validators.validate_hyperlinks(value)
-        return sanitize_html.clean_html(value)
 
+class RiskOfBiasScoreSerializer(RichTextMixin, serializers.ModelSerializer):
+    rich_text_fields = ("notes",)
 
-class RiskOfBiasScoreSerializer(serializers.ModelSerializer):
     overridden_objects = RiskOfBiasScoreOverrideObjectSerializer(many=True, read_only=True)
     score_description = serializers.CharField(source="get_score_display", read_only=True)
 
@@ -127,10 +126,6 @@ class RiskOfBiasScoreSerializer(serializers.ModelSerializer):
             "score_symbol",
             "score_shade",
         )
-
-    def validate_notes(self, value):
-        validators.validate_hyperlinks(value)
-        return sanitize_html.clean_html(value)
 
 
 class StudyScoreSerializer(RiskOfBiasScoreSerializer):

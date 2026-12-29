@@ -1,3 +1,5 @@
+import html
+
 import pandas as pd
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -13,7 +15,7 @@ def clean_html(series: pd.Series):
         .str.replace("<br>", "\n")
         .str.replace("&nbsp;", " ")
         .str.replace(r"<[^>]*>", "", regex=True)  # strip tags
-        .str.replace(r"&(?:\w+|#\d+);", "", regex=True)  # strip entities
+        .map(html.unescape, na_action="ignore")  # decode entities, ex: &lt;
     )
 
 

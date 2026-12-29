@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework.authtoken.models import Token
+from reversion import revisions as reversion
 
 from ..common.helper import SerializerHelper
 from . import managers
@@ -140,3 +141,10 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return self.user.get_full_name() + " Profile"
+
+
+# never store password hashes; ignore_duplicates prevents a new version on every login
+reversion.register(
+    HAWCUser, exclude=("password", "last_login"), follow=("profile",), ignore_duplicates=True
+)
+reversion.register(UserProfile, follow=("user",), ignore_duplicates=True)

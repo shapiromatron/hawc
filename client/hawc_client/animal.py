@@ -15,6 +15,9 @@ class AnimalClient(BaseClient):
         """
         Create a new experiment.
 
+        `description` is HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             data (dict): required metadata for creation
 
@@ -28,6 +31,10 @@ class AnimalClient(BaseClient):
         """
         Create a new animal-group and dosing regime.
 
+        `comments` and the dosing regime `description` are HTML; all other text fields are
+        plain text.
+        Escape literal text in HTML fields with `html.escape`.
+
         Args:
             data (dict): required metadata for creation
 
@@ -40,6 +47,9 @@ class AnimalClient(BaseClient):
     def create_endpoint(self, data: dict) -> dict:
         """
         Create a new endpoint.
+
+        `results_notes` and `endpoint_notes` are HTML; all other text fields are plain text.
+        Escape literal text in HTML fields with `html.escape`.
 
         Args:
             data (dict): required metadata for creation

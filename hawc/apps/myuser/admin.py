@@ -1,7 +1,9 @@
 from django.conf import settings
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from reversion.admin import VersionAdmin
 
 from ...constants import AuthProvider
 from ..common.diagnostics import (
@@ -19,7 +21,7 @@ class UserProfileAdmin(admin.StackedInline):
 
 
 @admin.register(models.HAWCUser)
-class HAWCUserAdmin(admin.ModelAdmin):
+class HAWCUserAdmin(VersionAdmin):
     list_display = (
         "id",
         "email",
@@ -48,6 +50,18 @@ class HAWCUserAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def revision_view(self, request, object_id, version_id, extra_context=None):
+        # view-only; reverting would blank the password, which isn't stored in versions
+        if request.method == "POST":
+            raise PermissionDenied
+        return super().revision_view(request, object_id, version_id, extra_context)
+
+    def recover_view(self, request, version_id, extra_context=None):
+        # view-only; also accepts versions of existing users, see `revision_view`
+        if request.method == "POST":
+            raise PermissionDenied
+        return super().recover_view(request, version_id, extra_context)
 
     @admin.action(description="Send welcome email")
     def send_welcome_emails(modeladmin, request, queryset):
