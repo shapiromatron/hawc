@@ -57,6 +57,12 @@ class HAWCUserAdmin(VersionAdmin):
             raise PermissionDenied
         return super().revision_view(request, object_id, version_id, extra_context)
 
+    def recover_view(self, request, version_id, extra_context=None):
+        # view-only; also accepts versions of existing users, see `revision_view`
+        if request.method == "POST":
+            raise PermissionDenied
+        return super().recover_view(request, version_id, extra_context)
+
     @admin.action(description="Send welcome email")
     def send_welcome_emails(modeladmin, request, queryset):
         for user in queryset:

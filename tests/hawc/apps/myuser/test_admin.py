@@ -93,8 +93,14 @@ class TestHAWCUserAdmin:
         assert version.field_dict["first_name"] == "new"
         assert "password" not in version.field_dict
 
+        # show history but don't allow post
         client = get_client("admin")
         check_200(client, reverse("admin:myuser_hawcuser_history", args=(user.id,)))
         url = reverse("admin:myuser_hawcuser_revision", args=(user.id, version.id))
+        check_200(client, url)
+        assert client.post(url, {}).status_code == 403
+
+        # show recovery view but don't allow post
+        url = reverse("admin:myuser_hawcuser_recover", args=(version.id,))
         check_200(client, url)
         assert client.post(url, {}).status_code == 403
