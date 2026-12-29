@@ -5,7 +5,7 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.sites.models import Site
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from reversion.models import Version
+from reversion.models import Revision, Version
 
 from hawc.apps.myuser.models import UserProfile
 from hawc.apps.myuser.synthetic import generate
@@ -43,9 +43,11 @@ class Command(BaseCommand):
         Site.objects.update(domain="127.0.0.1:8000", name="localhost")
 
     def delete_user_versions(self):
-        # version history contains the original names and email addresses
+        # version history and revision contain the original names and email addresses; delete all
+        # so they're scrubbed; deleting Revision cascade deletes versions as well.
         for model in (get_user_model(), UserProfile):
-            Version.objects.get_for_model(model).delete()
+            versions = Version.objects.get_for_model(model)
+            Revision.objects.filter(id__in=versions.values("revision_id")).delete()
 
     def update_users(self):
         # slow; but since we're using the same password for everyone... generate once
