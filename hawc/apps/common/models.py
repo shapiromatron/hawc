@@ -7,13 +7,23 @@ from html import unescape
 import pandas as pd
 from django.apps import apps
 from django.conf import settings
-from django.contrib.postgres.aggregates import StringAgg
 from django.contrib.postgres.search import SearchQuery
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.storage import Storage, storages
 from django.db import IntegrityError, connection, models, router, transaction
-from django.db.models import Case, CharField, Choices, Q, QuerySet, TextField, URLField, Value, When
+from django.db.models import (
+    Case,
+    CharField,
+    Choices,
+    Q,
+    QuerySet,
+    StringAgg,
+    TextField,
+    URLField,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce, Concat
 from django.template.defaultfilters import slugify as default_slugify
 from django.utils.html import strip_tags
@@ -119,7 +129,7 @@ class NonUniqueTagBase(models.Model):
             while True:
                 i += 1
                 try:
-                    sid = transaction.savepoint(**trans_kwargs)
+                    sid = transaction.savepoint_create(**trans_kwargs)
                     res = super().save(*args, **kwargs)
                     transaction.savepoint_commit(sid, **trans_kwargs)
                     return res
@@ -565,7 +575,7 @@ def str_m2m(field: str, delimiter: str = "|", default: str = "", **kw):
         delimiter (str, optional): The field to use; defaults to "|".
         default (str, optional): The default value to use; defaults to "".
     """
-    return StringAgg(field, delimiter=delimiter, distinct=True, default=Value(default), **kw)
+    return StringAgg(field, delimiter=Value(delimiter), distinct=True, default=Value(default), **kw)
 
 
 def to_display(series: pd.Series, Choice: type[Choices]) -> pd.Series:
